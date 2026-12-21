@@ -4,7 +4,7 @@ A tiny floating shelf for files and text, plus a quick-sorter that files things 
 
 ![QuickDrop demo](docs/demo.gif)
 
-Full-quality video: [QuickDrop-Demo.mp4](../../releases/download/v1.1.0-macos/QuickDrop-Demo.mp4)
+Full-quality video: [QuickDrop-Demo.mp4](https://github.com/artavenue/QuickDrop/releases/download/v1.1.0-macos/QuickDrop-Demo.mp4)
 
 ## Features
 
@@ -19,7 +19,7 @@ Full-quality video: [QuickDrop-Demo.mp4](../../releases/download/v1.1.0-macos/Qu
 
 ## Download
 
-See [Releases](../../releases). The macOS build (Apple Silicon) is not notarized: on first launch, allow it under **System Settings → Privacy & Security → Open Anyway**.
+See [Releases](https://github.com/artavenue/QuickDrop/releases). The macOS build (Apple Silicon) is not notarized: on first launch, allow it under **System Settings → Privacy & Security → Open Anyway**.
 
 ## Build from source
 

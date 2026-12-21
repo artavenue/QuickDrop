@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { isMac, joinPath, splitPath, fileManagerName } from "../platform";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   createAppTileFromFilePath,
@@ -340,6 +341,12 @@ function detectModeParentDirs(fallbackFilePath?: string): string[] {
 }
 
 function getParentDir(fullPath: string): string {
+  if (isMac) {
+    const cleanMac = fullPath.replace(/\/+$/, "");
+    const i = cleanMac.lastIndexOf("/");
+    if (i < 0) return "";
+    return i === 0 ? "/" : cleanMac.slice(0, i);
+  }
   const clean = fullPath.replace(/\//g, "\\").replace(/\\+$/, "");
   const idx = clean.lastIndexOf("\\");
   if (idx <= 0) return "";
@@ -368,7 +375,7 @@ function renderNewFolderBaseSelector(): void {
       const isActive =
         dir.toLowerCase() === pendingNewFolderDrop.baseDir.toLowerCase();
       chip.className = `base-dir-chip${isActive ? " is-active" : ""}`;
-      chip.textContent = dir.split("\\").pop() || dir;
+      chip.textContent = splitPath(dir).pop() || dir;
       chip.title = dir;
       chip.addEventListener("click", () => {
         if (!pendingNewFolderDrop) return;
@@ -413,8 +420,7 @@ async function commitNewFolderDrop(action: TileAction): Promise<void> {
     return;
   }
 
-  const baseClean = state.baseDir.replace(/[\\/]+$/, "");
-  const newFolderPath = `${baseClean}\\${safeName}`;
+  const newFolderPath = joinPath(state.baseDir, safeName);
 
   const next = structuredClone(store.config);
   const mode =
@@ -682,7 +688,7 @@ export function renderTileGrid(): void {
       dropEmpty.innerHTML = `
         <div class="import-empty-icon">${ICONS.rocket}</div>
         <div class="import-empty-title">Apps, HTML oder Skripte hierher ziehen</div>
-        <div class="import-empty-sub">.exe, .html, .bat, .lnk – ein Klick startet die Datei direkt</div>
+        <div class="import-empty-sub">${isMac ? ".app, .html, .sh, .command" : ".exe, .html, .bat, .lnk"} – ein Klick startet die Datei direkt</div>
       `;
       dropEmpty.addEventListener("click", () => void openFilePickerToImportApps());
     } else {
@@ -755,7 +761,7 @@ function createTileNode(
   card.style.setProperty("--tile-accent", tile.accent || "#60a5fa");
 
   if (isAppsMode) {
-    card.title = `${tile.name}\n${tile.targetPath}\nKlick startet · Rechtsklick zeigt Datei im Explorer`;
+    card.title = `${tile.name}\n${tile.targetPath}\nKlick startet · Rechtsklick zeigt Datei im ${fileManagerName}`;
   } else {
     const metaHints = [
       tile.action === "copy" ? "Kopieren" : "Verschieben",
@@ -1058,6 +1064,11 @@ export function pulseTileSuccess(tileId: string): void {
 }
 
 function formatShortPath(fullPath: string): string {
+  if (isMac) {
+    const macParts = splitPath(fullPath);
+    if (macParts.length <= 2) return fullPath;
+    return `…/${macParts.slice(-2).join("/")}`;
+  }
   const normalized = fullPath.replace(/\//g, "\\").replace(/\\+$/, "");
   const parts = normalized.split("\\").filter(Boolean);
   if (parts.length <= 2) return normalized;

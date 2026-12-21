@@ -5,7 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use uuid::Uuid;
+#[cfg(target_os = "windows")]
 use windows::core::{HSTRING, PCWSTR};
+#[cfg(target_os = "windows")]
 use windows::Win32::Storage::FileSystem::{
     MoveFileExW, MOVEFILE_COPY_ALLOWED, MOVEFILE_REPLACE_EXISTING,
 };
@@ -517,6 +519,34 @@ fn prepare_destination(
     }
 }
 
+/// macOS / Unix: atomic `rename` on the same volume; on a cross-device error (`EXDEV`)
+/// fall back to a recursive copy followed by removing the source.
+#[cfg(not(target_os = "windows"))]
+fn move_path_cross_volume(src: &Path, dst: &Path, replace_existing: bool) -> Result<(), String> {
+    if !replace_existing && dst.exists() {
+        return Err(format!("Ziel »{}« existiert bereits.", dst.display()));
+    }
+    if replace_existing && dst.exists() {
+        remove_path_any(dst).map_err(|e| {
+            format!("Ziel »{}« konnte nicht ersetzt werden: {e}", dst.display())
+        })?;
+    }
+    match fs::rename(src, dst) {
+        Ok(()) => Ok(()),
+        Err(e) if e.raw_os_error() == Some(18) => {
+            copy_path_any(src, dst)?;
+            remove_path_any(src).map_err(|e| {
+                format!("Quelle »{}« konnte nach Kopie nicht entfernt werden: {e}", src.display())
+            })
+        }
+        Err(e) => Err(format!(
+            "Datei »{}« konnte nicht verschoben werden: {e}",
+            src.display()
+        )),
+    }
+}
+
+#[cfg(target_os = "windows")]
 fn move_path_cross_volume(src: &Path, dst: &Path, replace_existing: bool) -> Result<(), String> {
     let src_clean = src
         .to_string_lossy()

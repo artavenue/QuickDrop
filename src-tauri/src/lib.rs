@@ -1,15 +1,31 @@
 mod config;
-mod mouse_shake;
+mod platform;
 mod sorter;
+
+#[cfg(target_os = "windows")]
+mod mouse_shake;
+#[cfg(target_os = "windows")]
 mod win_clipboard;
+#[cfg(target_os = "windows")]
 mod win_ole;
+#[cfg(target_os = "windows")]
 mod win_window;
+
+#[cfg(target_os = "macos")]
+mod mac_clipboard;
+#[cfg(target_os = "macos")]
+mod mac_dnd;
+#[cfg(target_os = "macos")]
+#[path = "mac_shake.rs"]
+mod mouse_shake;
+#[cfg(target_os = "macos")]
+mod mac_window;
 
 use config::{import_custom_tile_image, load_or_init_config, save_config, AppConfig, TileAction};
 use mouse_shake::{spawn_mouse_shake_detector, ShakeDetectorParams, SharedShakeParams};
 use serde::Serialize;
+use platform::ClipboardContent;
 use sorter::{DropExecutionResult, InspectedFileItem, UndoExecutionResult, UndoManager};
-use std::process::Command;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc, Arc, Mutex,
@@ -21,7 +37,6 @@ use tauri::{
 };
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
-use win_clipboard::ClipboardContent;
 
 pub struct AppState {
     pub config: Mutex<AppConfig>,
@@ -44,9 +59,7 @@ fn app_ready(app: AppHandle, state: State<'_, AppState>) -> Result<BootstrapPayl
     let app_clone = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Some(window) = app_clone.get_webview_window("main") {
-            if let Ok(hwnd) = win_window::extract_hwnd(&window) {
-                win_ole::ensure_drop_targets_attached(&app_clone, hwnd);
-            }
+            platform::ensure_drop_target(&app_clone, &window);
         }
     });
 
@@ -131,7 +144,7 @@ fn hide_main_window(app: AppHandle, state: State<'_, AppState>, force: bool) {
         return;
     }
     if let Some(window) = app.get_webview_window("main") {
-        win_window::hide_window(&window);
+        platform::hide_window(&window);
     }
 }
 
@@ -148,8 +161,7 @@ async fn start_shelf_files_drag(
 ) -> Result<String, String> {
     let (tx, rx) = mpsc::channel();
     app.run_on_main_thread(move || {
-        let res = win_ole::start_native_files_drag_on_sta(paths, shelf_item_ids);
-        let _ = tx.send(res);
+        platform::start_files_drag(paths, shelf_item_ids, tx);
     })
     .map_err(|e| format!("STA-Dispatch fehlgeschlagen: {e}"))?;
 
@@ -169,8 +181,7 @@ async fn start_shelf_text_drag(
 ) -> Result<String, String> {
     let (tx, rx) = mpsc::channel();
     app.run_on_main_thread(move || {
-        let res = win_ole::start_native_text_drag_on_sta(text, shelf_item_id);
-        let _ = tx.send(res);
+        platform::start_text_drag(text, shelf_item_id, tx);
     })
     .map_err(|e| format!("STA-Dispatch fehlgeschlagen: {e}"))?;
 
@@ -191,8 +202,7 @@ fn clipboard_copy_or_cut_files(
     let win = app
         .get_webview_window("main")
         .ok_or_else(|| "Hauptfenster nicht gefunden.".to_string())?;
-    let hwnd = win_window::extract_hwnd(&win)?;
-    win_clipboard::set_clipboard_files(hwnd, &paths, is_cut)
+    platform::clipboard_set_files(&win, &paths, is_cut)
 }
 
 #[tauri::command]
@@ -200,8 +210,7 @@ fn clipboard_copy_text(app: AppHandle, text: String) -> Result<(), String> {
     let win = app
         .get_webview_window("main")
         .ok_or_else(|| "Hauptfenster nicht gefunden.".to_string())?;
-    let hwnd = win_window::extract_hwnd(&win)?;
-    win_clipboard::set_clipboard_text(hwnd, &text)
+    platform::clipboard_set_text(&win, &text)
 }
 
 #[tauri::command]
@@ -209,8 +218,7 @@ fn clipboard_read(app: AppHandle) -> Result<ClipboardContent, String> {
     let win = app
         .get_webview_window("main")
         .ok_or_else(|| "Hauptfenster nicht gefunden.".to_string())?;
-    let hwnd = win_window::extract_hwnd(&win)?;
-    win_clipboard::read_clipboard(hwnd)
+    platform::clipboard_read(&win)
 }
 
 #[tauri::command]
@@ -293,6 +301,13 @@ fn launch_app_tile(state: State<'_, AppState>, tile_id: String) -> Result<(), St
         return Err(format!("Datei nicht gefunden: {}", path.display()));
     }
 
+    #[cfg(target_os = "macos")]
+    {
+        platform::launch_path(&path)
+    }
+
+    #[cfg(target_os = "windows")]
+    {
     let work_dir = path
         .parent()
         .map(|p| p.to_string_lossy().to_string())
@@ -332,6 +347,7 @@ fn launch_app_tile(state: State<'_, AppState>, tile_id: String) -> Result<(), St
     }
 
     Ok(())
+    }
 }
 
 #[tauri::command]
@@ -343,6 +359,15 @@ fn open_tile_folder(state: State<'_, AppState>, tile_id: String) -> Result<(), S
             .ok_or_else(|| "Kachel nicht gefunden.".to_string())?
     };
     let path = std::path::PathBuf::from(&target_path);
+
+    #[cfg(target_os = "macos")]
+    {
+        platform::open_in_file_manager(&path)
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+    use std::process::Command;
     if path.is_file() {
         Command::new("explorer.exe")
             .arg(format!("/select,{}", path.display()))
@@ -356,6 +381,7 @@ fn open_tile_folder(state: State<'_, AppState>, tile_id: String) -> Result<(), S
         .spawn()
         .map_err(|e| format!("Explorer konnte nicht geöffnet werden: {e}"))?;
     Ok(())
+    }
 }
 
 /// Registers the requested global shortcut; if `Alt+Space` is already taken (e.g. PowerToys Run),
@@ -383,7 +409,7 @@ fn register_hotkey_with_fallback(app: &AppHandle, desired: &str) -> String {
             .on_shortcut(trimmed, move |app_handle, _shortcut, event| {
                 if event.state == ShortcutState::Pressed {
                     if let Some(window) = app_handle.get_webview_window("main") {
-                        win_window::toggle_window_near_cursor(&window);
+                        platform::toggle_window_near_cursor(&window);
                     }
                 }
             })
@@ -425,12 +451,12 @@ fn setup_system_tray(app: &AppHandle, initial_shake_enabled: bool) -> tauri::Res
         .on_menu_event(move |app_handle, event| match event.id.as_ref() {
             "open" => {
                 if let Some(win) = app_handle.get_webview_window("main") {
-                    win_window::show_window_near_cursor(&win, true);
+                    platform::show_window_near_cursor(&win, true);
                 }
             }
             "settings" => {
                 if let Some(win) = app_handle.get_webview_window("main") {
-                    win_window::show_window_near_cursor(&win, true);
+                    platform::show_window_near_cursor(&win, true);
                     let _ = win.emit("quickdrop://open-settings", ());
                 }
             }
@@ -466,7 +492,7 @@ fn setup_system_tray(app: &AppHandle, initial_shake_enabled: bool) -> tauri::Res
             {
                 let app_handle = tray.app_handle();
                 if let Some(win) = app_handle.get_webview_window("main") {
-                    win_window::toggle_window_near_cursor(&win);
+                    platform::toggle_window_near_cursor(&win);
                 }
             }
         });
@@ -489,6 +515,10 @@ pub fn run() {
             None,
         ))
         .setup(|app| {
+            // macOS: menu-bar-only app, no Dock icon
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
             let handle = app.handle().clone();
             let initial_cfg = load_or_init_config(&handle);
 
@@ -512,9 +542,9 @@ pub fn run() {
             });
 
             if let Some(window) = app.get_webview_window("main") {
-                win_window::apply_win11_glass_effects(&window);
-                if let Err(err) = win_ole::install_window_drop_target(&handle, &window) {
-                    eprintln!("Warnung: Win32 OLE IDropTarget Fehler: {err}");
+                platform::apply_glass_effects(&window);
+                if let Err(err) = platform::install_drop_target(&handle, &window) {
+                    eprintln!("Warnung: Drop-Target Fehler: {err}");
                 }
 
                 // Intercept window close (Alt+F4) so QuickDrop hides back into the system tray instead of exiting
@@ -522,7 +552,7 @@ pub fn run() {
                 window.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
-                        win_window::hide_window(&win_clone);
+                        platform::hide_window(&win_clone);
                     }
                 });
             }

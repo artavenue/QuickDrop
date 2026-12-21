@@ -1,4 +1,5 @@
 import "./styles/tokens.css";
+import { isMac, isAppBundle } from "./platform";
 import "./styles/layout.css";
 import "./styles/settings.css";
 import "./styles/animations.css";
@@ -377,10 +378,14 @@ async function handleOleDragEvent(payload: OleDragEventPayload): Promise<void> {
       const inspected = await invoke<InspectedFileItem[]>("inspect_file_paths", {
         paths: payload.files,
       });
-      const filesOnly = inspected.filter((i) => !i.isDir).map((i) => i.path);
+      const filesOnly = inspected
+        .filter((i) => !i.isDir || isAppBundle(i.path))
+        .map((i) => i.path);
       if (filesOnly.length === 0) {
         toast.show({
-          message: "Im Apps-Tab bitte Dateien (.exe, .html, .bat, .lnk) ablegen.",
+          message: isMac
+            ? "Im Apps-Tab bitte Apps oder Dateien (.app, .html, .sh) ablegen."
+            : "Im Apps-Tab bitte Dateien (.exe, .html, .bat, .lnk) ablegen.",
           isError: true,
           durationMs: 2500,
         });

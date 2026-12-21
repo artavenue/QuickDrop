@@ -1,5 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { fileManagerName, isMac, modKey } from "../platform";
 import { suggestTileMetadataFromPath } from "../folder-suggest";
 import { getBuiltInTileIcon, ICONS } from "../icons";
 import { store } from "../state";
@@ -530,7 +531,7 @@ class SettingsController {
       <div class="field-group">
         <label class="field-label" for="ed-path">${isAppTile ? "Datei / App / HTML-Pfad" : "Zielordner"}</label>
         <div class="field-row">
-          <input id="ed-path" class="text-input" type="text" placeholder="C:\\Users\\…" value="${escapeHtml(tile.targetPath)}" />
+          <input id="ed-path" class="text-input" type="text" placeholder="${isMac ? "/Users/…" : "C:\\Users\\…"}" value="${escapeHtml(tile.targetPath)}" />
           <button id="ed-browse-dir" type="button" class="btn-secondary-glass">${isAppTile ? "Datei…" : "Ordner…"}</button>
         </div>
       </div>
@@ -784,8 +785,8 @@ class SettingsController {
 
       <div class="setting-row">
         <div class="setting-row-text">
-          <span class="setting-row-title">Mit Windows starten</span>
-          <span class="setting-row-desc">Läuft leise im System-Tray</span>
+          <span class="setting-row-title">${isMac ? "Bei Anmeldung starten" : "Mit Windows starten"}</span>
+          <span class="setting-row-desc">${isMac ? "Läuft leise in der Menüleiste" : "Läuft leise im System-Tray"}</span>
         </div>
         <button id="set-autostart" type="button" class="ios-switch${s.autostart ? " is-on" : ""}" aria-label="Autostart"></button>
       </div>
@@ -815,7 +816,7 @@ class SettingsController {
 
       <div class="setting-row">
         <div class="setting-row-text">
-          <span class="setting-row-title">Nur Explorer &amp; Desktop</span>
+          <span class="setting-row-title">${isMac ? "Nur Finder &amp; Schreibtisch" : "Nur Explorer &amp; Desktop"}</span>
           <span class="setting-row-desc">Zusätzlicher Filter (Spiele sind immer geschützt)</span>
         </div>
         <button id="set-explorer-only" type="button" class="ios-switch${s.explorerOnlyShake ? " is-on" : ""}" aria-label="Nur Explorer"></button>
@@ -856,12 +857,13 @@ class SettingsController {
         if (["Control", "Alt", "Shift", "Meta"].includes(ev.key)) return;
 
         const parts: string[] = [];
+        if (ev.metaKey) parts.push("Cmd");
         if (ev.ctrlKey) parts.push("Ctrl");
         if (ev.altKey) parts.push("Alt");
         if (ev.shiftKey) parts.push("Shift");
         if (parts.length === 0) {
           toast.show({
-            message: "Bitte mindestens Alt, Strg oder Shift kombinieren.",
+            message: isMac ? "Bitte mindestens ⌘, ⌥, ⌃ oder ⇧ kombinieren." : "Bitte mindestens Alt, Strg oder Shift kombinieren.",
             isError: true,
             durationMs: 2200,
           });
@@ -940,7 +942,7 @@ class SettingsController {
           <div class="tip-content">
             <div class="tip-title">Öffnen &amp; Mouse-Shake</div>
             <div class="tip-text">
-              Drücke <kbd>${hotkey}</kbd> oder greife Dateien im Explorer und schüttle die Maus kurz – QuickDrop erscheint direkt am Cursor. Vollbild-Spiele &amp; versteckte Cursor blockieren den Shake automatisch.
+              Drücke <kbd>${hotkey}</kbd> oder greife Dateien im ${fileManagerName} und schüttle die Maus kurz – QuickDrop erscheint direkt am Cursor. Vollbild-Spiele &amp; versteckte Cursor blockieren den Shake automatisch.
             </div>
           </div>
         </div>
@@ -960,7 +962,7 @@ class SettingsController {
           <div class="tip-content">
             <div class="tip-title">Temporäre Ablage (Shelf)</div>
             <div class="tip-text">
-              Dateien oben reinziehen oder mit <kbd>Strg</kbd>+<kbd>V</kbd> einfügen (es wird noch nichts verschoben). Du kannst sie einzeln oder über <strong>Alle ziehen</strong> als Stapel in beliebige Apps (Browser, Discord, Explorer) oder nach unten auf eine Kachel ziehen. <kbd>Strg</kbd>+<kbd>C</kbd> / <kbd>Strg</kbd>+<kbd>X</kbd> funktionieren direkt mit dem Explorer.
+              Dateien oben reinziehen oder mit <kbd>${modKey}</kbd>+<kbd>V</kbd> einfügen (es wird noch nichts verschoben). Du kannst sie einzeln oder über <strong>Alle ziehen</strong> als Stapel in beliebige Apps (Browser, Discord, ${fileManagerName}) oder nach unten auf eine Kachel ziehen. <kbd>${modKey}</kbd>+<kbd>C</kbd> / <kbd>${modKey}</kbd>+<kbd>X</kbd> funktionieren direkt mit dem ${fileManagerName}.
             </div>
           </div>
         </div>
@@ -970,7 +972,7 @@ class SettingsController {
           <div class="tip-content">
             <div class="tip-title">Text-Snippets &amp; automatische Dateinamen</div>
             <div class="tip-text">
-              Markierten Text reinziehen oder <kbd>Strg</kbd>+<kbd>V</kbd> drücken. Ein <strong>Klick</strong> auf die Karte kopiert den Text sofort zurück in die Zwischenablage. Auf eine Kachel gezogen wird er automatisch als <code>YYYY-MM-DD_HH-MM_erste-woerter.md</code> (oder <code>.txt</code>) gespeichert.
+              Markierten Text reinziehen oder <kbd>${modKey}</kbd>+<kbd>V</kbd> drücken. Ein <strong>Klick</strong> auf die Karte kopiert den Text sofort zurück in die Zwischenablage. Auf eine Kachel gezogen wird er automatisch als <code>YYYY-MM-DD_HH-MM_erste-woerter.md</code> (oder <code>.txt</code>) gespeichert.
             </div>
           </div>
         </div>
@@ -980,7 +982,7 @@ class SettingsController {
           <div class="tip-content">
             <div class="tip-title">Rückgängig &amp; Ordner öffnen</div>
             <div class="tip-text">
-              <kbd>Strg</kbd>+<kbd>Z</kbd> oder <strong>Rückgängig</strong> im Toast macht den letzten Drop komplett rückgängig (inkl. neu angelegtem <code>YYYY-MM</code>-Ordner). <strong>Rechtsklick</strong> oder <strong>Doppelklick</strong> auf eine Kachel öffnet deren Zielordner im Explorer.
+              <kbd>${modKey}</kbd>+<kbd>Z</kbd> oder <strong>Rückgängig</strong> im Toast macht den letzten Drop komplett rückgängig (inkl. neu angelegtem <code>YYYY-MM</code>-Ordner). <strong>Rechtsklick</strong> oder <strong>Doppelklick</strong> auf eine Kachel öffnet deren Zielordner im ${fileManagerName}.
             </div>
           </div>
         </div>

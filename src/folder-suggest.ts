@@ -121,10 +121,10 @@ export function createAppTileFromFilePath(
   if (["html", "htm", "url", "svg"].includes(ext)) {
     icon = "globe";
     accent = "#38bdf8";
-  } else if (["bat", "cmd", "ps1", "py", "sh", "vbs", "js", "ts"].includes(ext)) {
+  } else if (["bat", "cmd", "ps1", "py", "sh", "command", "vbs", "js", "ts"].includes(ext)) {
     icon = "terminal";
     accent = "#34d399";
-  } else if (["exe", "lnk", "msi", "appref-ms"].includes(ext)) {
+  } else if (["exe", "lnk", "msi", "appref-ms", "app"].includes(ext)) {
     icon = "rocket";
     accent = "#a78bfa";
   } else {

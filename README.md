@@ -1,0 +1,36 @@
+# QuickDrop
+
+A tiny floating shelf for files and text, plus a quick-sorter that files things away with a single drop. For **macOS** and **Windows**.
+
+## Features
+
+- **Summon it anywhere:** shake the mouse while dragging a file, or press `⌥ Space` / `Alt+Space`. QuickDrop appears right next to the cursor without stealing focus.
+- **Shelf:** park files and text snippets without moving anything yet. Drag them back out, one at a time or as a stack, into Finder/Explorer, Mail, Slack or a browser.
+- **Quick-sorter tiles:** drop onto a tile to move or copy files into its folder, optionally into a monthly subfolder (`2026-12`). Name clashes are renamed automatically.
+- **Modes:** separate tile sets (Work, Personal, …), plus a **Temp** mode for folders you only need for a moment. Save Temp as a permanent mode in one click.
+- **Text to file:** a text snippet dropped on a tile is saved as `YYYY-MM-DD_HH-MM_first-words.md` (or `.txt`).
+- **Undo:** `⌘Z` / `Ctrl+Z` fully reverts the last drop, including folders it created.
+- **Apps tab:** launch apps, HTML tools and scripts with one click.
+- Lives in the menu bar / system tray, copy & paste with the system clipboard, starts at login if you want.
+
+## Download
+
+See [Releases](../../releases). The macOS build (Apple Silicon) is not notarized: on first launch, allow it under **System Settings → Privacy & Security → Open Anyway**.
+
+## Build from source
+
+Requirements: [Node.js](https://nodejs.org) (LTS), [Rust](https://rustup.rs), and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
+
+```bash
+npm install
+npm run tauri dev      # run in development
+npm run tauri build    # build installers (.app/.dmg on macOS, .msi/.exe on Windows)
+```
+
+## Tech stack
+
+[Tauri v2](https://tauri.app) with a Rust backend and a vanilla TypeScript + Vite frontend (no framework). Native drag & drop, clipboard, window and mouse-shake handling live behind a small platform layer (`src-tauri/src/platform.rs`): Win32 via the `windows` crate, AppKit via `objc2`.
+
+## License
+
+[MIT](LICENSE)

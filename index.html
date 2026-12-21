@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>QuickDrop</title>
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <!-- Top Frameless Header -->
+      <header class="topbar" data-tauri-drag-region>
+        <div class="brand" data-tauri-drag-region>
+          <span class="brand-dot" data-tauri-drag-region></span>
+          <span class="brand-title" data-tauri-drag-region>QuickDrop</span>
+          <span id="hotkey-badge" class="hotkey-pill" data-tauri-drag-region>Alt+Space</span>
+        </div>
+        <div class="topbar-actions">
+          <button
+            id="btn-pin"
+            class="icon-btn"
+            type="button"
+            title="Fenster anpinnen (dauerhaft offen halten)"
+            aria-label="Fenster anpinnen"
+          ></button>
+          <button
+            id="btn-settings"
+            class="icon-btn"
+            type="button"
+            title="Einstellungen"
+            aria-label="Einstellungen"
+          ></button>
+          <button
+            id="btn-close"
+            class="icon-btn icon-btn--close"
+            type="button"
+            title="Fenster ausblenden (Esc)"
+            aria-label="Fenster ausblenden"
+          ></button>
+        </div>
+      </header>
+
+      <!-- Main Two-Part Workspace (Shelf + Quick-Sorter Grid) -->
+      <main id="view-main" class="workspace-view">
+        <!-- Upper Area: Transient Shelf -->
+        <section id="shelf-zone" class="shelf-section" data-drop-zone="shelf">
+          <div id="shelf-meta-bar" class="shelf-meta-bar hidden">
+            <span id="shelf-count" class="count-badge">0</span>
+            <div id="shelf-drag-all" class="stack-drag-pill hidden" title="Kompletten Dateistapel herausziehen">
+              <span class="stack-drag-icon"></span>
+              <span id="shelf-drag-all-label">Stapel ziehen</span>
+            </div>
+          </div>
+
+          <div id="shelf-well" class="shelf-well" data-drop-zone="shelf">
+            <div id="shelf-empty" class="shelf-empty" data-drop-zone="shelf">
+              <div class="shelf-empty-icon" id="shelf-empty-icon"></div>
+              <span class="shelf-empty-primary">Ablegen oder <kbd>Strg</kbd>+<kbd>V</kbd></span>
+            </div>
+            <div id="shelf-list" class="shelf-list hidden" data-drop-zone="shelf"></div>
+          </div>
+
+          <div id="shelf-actions" class="shelf-actions hidden">
+            <button id="btn-shelf-copy" type="button" class="action-pill" title="In Windows-Zwischenablage kopieren (Strg+C)">
+              <span class="action-icon" id="icon-copy"></span>
+              <span id="label-copy">Kopieren</span>
+            </button>
+            <button id="btn-shelf-cut" type="button" class="action-pill" title="Zum Verschieben ausschneiden (Strg+X)">
+              <span class="action-icon" id="icon-cut"></span>
+              <span id="label-cut">Ausschneiden</span>
+            </button>
+            <button id="btn-shelf-clear" type="button" class="action-pill action-pill--muted" title="Nur aus der Ablage entfernen (löscht keine Dateien)">
+              <span class="action-icon" id="icon-clear"></span>
+              <span>Leeren</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Deliberate Spatial Breathing Room / Divider -->
+        <div class="zone-divider" aria-hidden="true">
+          <span class="zone-divider-line"></span>
+        </div>
+
+        <!-- Lower Area: Mode Switcher + Quick-Sorter Tile Grid -->
+        <section class="sorter-section">
+          <div id="mode-bar" class="mode-bar">
+            <div id="mode-pills" class="mode-pills" role="tablist"></div>
+            <div class="mode-bar-actions">
+              <button
+                id="btn-mode-save-temp"
+                type="button"
+                class="mode-icon-btn mode-icon-btn--save hidden"
+                title="Aktuelle Temp-Kacheln als neuen dauerhaften Modus speichern"
+                aria-label="Als Modus speichern"
+              ></button>
+              <button
+                id="btn-mode-clear"
+                type="button"
+                class="mode-icon-btn mode-icon-btn--clear hidden"
+                title="Alle Kacheln in diesem Modus entfernen"
+                aria-label="Modus leeren"
+              ></button>
+              <span class="mode-bar-sep" aria-hidden="true"></span>
+              <button
+                id="btn-mode-apps"
+                type="button"
+                class="mode-pill mode-pill--apps"
+                title="Apps, HTML-Tools & Skripte per Klick starten"
+              ></button>
+            </div>
+          </div>
+
+          <!-- Inline Save-Temp-as-Mode Bar -->
+          <div id="save-temp-prompt" class="import-prompt hidden">
+            <div class="import-prompt-header">
+              <span class="import-prompt-title">Temp als neuen Modus speichern</span>
+              <button id="save-temp-close" type="button" class="import-prompt-close" aria-label="Abbrechen"></button>
+            </div>
+            <div class="field-row">
+              <input id="save-temp-input" type="text" class="text-input" placeholder="Name (z. B. AI, Video-Projekt…)" />
+              <button id="btn-save-temp-confirm" type="button" class="btn-primary-glass">Speichern</button>
+            </div>
+          </div>
+
+          <!-- Inline Folder-Import Choice Bar (when a single folder is dropped) -->
+          <div id="folder-import-prompt" class="import-prompt hidden">
+            <div class="import-prompt-header">
+              <span id="import-prompt-title" class="import-prompt-title"></span>
+              <button id="import-prompt-close" type="button" class="import-prompt-close" aria-label="Abbrechen"></button>
+            </div>
+            <div class="import-prompt-actions">
+              <button id="btn-import-single" type="button" class="action-pill">Als Kachel</button>
+              <button id="btn-import-subfolders" type="button" class="action-pill action-pill--accent">Alle Unterordner laden</button>
+            </div>
+          </div>
+
+          <!-- Inline New-Folder-From-File-Drop Prompt -->
+          <div id="new-folder-drop-prompt" class="import-prompt hidden">
+            <div class="import-prompt-header">
+              <span id="new-folder-prompt-title" class="import-prompt-title">Neuen Ordner erstellen</span>
+              <button id="new-folder-prompt-close" type="button" class="import-prompt-close" aria-label="Abbrechen"></button>
+            </div>
+            <div class="field-row">
+              <input id="new-folder-name-input" type="text" class="text-input" placeholder="Ordnername…" />
+              <button id="btn-new-folder-move" type="button" class="btn-primary-glass" title="Ordner erstellen & verschieben (Enter)">Verschieben</button>
+              <button id="btn-new-folder-copy" type="button" class="btn-secondary-glass" style="height:28px;" title="Ordner erstellen & kopieren">Kopieren</button>
+            </div>
+            <div class="new-folder-base-row">
+              <span id="new-folder-base-path" class="new-folder-base-path"></span>
+              <button id="btn-new-folder-change-base" type="button" class="mode-clear-btn">Ändern…</button>
+            </div>
+            <div id="new-folder-base-chips" class="new-folder-base-chips hidden"></div>
+          </div>
+
+          <div id="tile-grid" class="tile-grid cols-3"></div>
+        </section>
+      </main>
+
+      <!-- Full Interactive Settings View (Tiles, General, Tips) -->
+      <section id="view-settings" class="settings-view hidden"></section>
+
+      <!-- Floating Undo / Status Toast -->
+      <div id="toast-container" class="toast-container hidden" role="status" aria-live="polite">
+        <div class="toast-card">
+          <div class="toast-body">
+            <span id="toast-icon" class="toast-icon"></span>
+            <span id="toast-message" class="toast-message"></span>
+          </div>
+          <button id="btn-toast-undo" type="button" class="toast-undo-btn hidden">Rückgängig</button>
+          <div class="toast-progress-track">
+            <div id="toast-progress-bar" class="toast-progress-bar"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

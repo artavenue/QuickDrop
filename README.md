@@ -2,6 +2,10 @@
 
 A tiny floating shelf for files and text, plus a quick-sorter that files things away with a single drop. For **macOS** and **Windows**.
 
+![QuickDrop demo](docs/demo.gif)
+
+Full-quality video: [QuickDrop-Demo.mp4](../../releases/download/v1.1.0-macos/QuickDrop-Demo.mp4)
+
 ## Features
 
 - **Summon it anywhere:** shake the mouse while dragging a file, or press `⌥ Space` / `Alt+Space`. QuickDrop appears right next to the cursor without stealing focus.

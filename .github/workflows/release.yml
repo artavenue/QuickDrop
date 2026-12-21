@@ -1,0 +1,63 @@
+name: Release
+
+# Push a tag like v1.2.0 to build QuickDrop for Windows and macOS
+# and publish the installers as a GitHub release.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: --target aarch64-apple-darwin --bundles app,dmg
+          - platform: windows-latest
+            args: --bundles nsis,msi
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: QuickDrop ${{ github.ref_name }}
+          releaseBody: |
+            Downloads for Windows and macOS (Apple Silicon).
+
+            **Windows:** run the `-setup.exe` (or the `.msi`). Windows SmartScreen may warn because the installer isn't code-signed: click "More info" → "Run anyway".
+
+            **macOS:** open the `.dmg` and drag QuickDrop into Applications. The app isn't notarized, so on first launch allow it under System Settings → Privacy & Security → "Open Anyway". If macOS still says the app is "damaged", run once in Terminal:
+
+            ```
+            xattr -cr /Applications/QuickDrop.app
+            ```
+
+            The UI is English by default; German can be picked under Settings → General → Language.
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}

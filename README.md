@@ -22,6 +22,8 @@ Full-quality video: [QuickDrop-Demo.mp4](https://github.com/artavenue/QuickDrop/
 
 See [Releases](https://github.com/artavenue/QuickDrop/releases).
 
+**Windows:** run the `-setup.exe` (or the `.msi`). SmartScreen may warn because the installer isn't code-signed: click "More info" → "Run anyway".
+
 **macOS (Apple Silicon):** open the `.dmg` and drag QuickDrop into Applications. The build is not notarized, so on first launch allow it under **System Settings → Privacy & Security → Open Anyway**. If macOS still says the app is "damaged", remove the download quarantine flag once in Terminal:
 
 ```bash
@@ -37,6 +39,8 @@ npm install
 npm run tauri dev      # run in development
 npm run tauri build    # build installers (.app/.dmg on macOS, .msi/.exe on Windows)
 ```
+
+Releases are built by GitHub Actions: pushing a tag like `v1.2.0` builds Windows and macOS installers and publishes them as a release (`.github/workflows/release.yml`).
 
 ## Tech stack
 

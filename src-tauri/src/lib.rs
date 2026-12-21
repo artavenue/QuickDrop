@@ -460,8 +460,8 @@ fn refresh_tray_language(app: &AppHandle) {
     }
     if let Some(tray) = app.tray_by_id("quickdrop-tray") {
         let _ = tray.set_tooltip(Some(tr!(
-            "QuickDrop v1.1 – Shelf & Quick Sorter",
-            "QuickDrop v1.1 – Ablage & Quick-Sorter"
+            "QuickDrop – Shelf & Quick Sorter",
+            "QuickDrop – Ablage & Quick-Sorter"
         )));
     }
 }
@@ -495,7 +495,7 @@ fn setup_system_tray(app: &AppHandle, initial_shake_enabled: bool) -> tauri::Res
     let shake_toggle_clone = shake_toggle.clone();
 
     let mut builder = TrayIconBuilder::with_id("quickdrop-tray")
-        .tooltip(crate::tr!("QuickDrop v1.1 – Shelf & Quick Sorter", "QuickDrop v1.1 – Ablage & Quick-Sorter"))
+        .tooltip(crate::tr!("QuickDrop – Shelf & Quick Sorter", "QuickDrop – Ablage & Quick-Sorter"))
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(move |app_handle, event| match event.id.as_ref() {

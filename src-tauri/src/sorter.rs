@@ -122,7 +122,7 @@ impl UndoManager {
     pub fn undo_latest(&self) -> Result<UndoExecutionResult, String> {
         let tx_opt = self.history.lock().ok().and_then(|mut g| g.pop());
         let Some(tx) = tx_opt else {
-            return Err("Keine Aktion zum Rückgängigmachen vorhanden.".to_string());
+            return Err(crate::tr!("Nothing to undo.", "Keine Aktion zum Rückgängigmachen vorhanden.").to_string());
         };
 
         let mut restored_text: Option<String> = None;
@@ -183,14 +183,14 @@ impl UndoManager {
         }
 
         if !errors.is_empty() {
-            return Err(format!(
-                "Teilweise rückgängig gemacht ({})",
-                errors.join("; ")
+            return Err(crate::tr!(
+                format!("Partially undone ({})", errors.join("; ")),
+                format!("Teilweise rückgängig gemacht ({})", errors.join("; "))
             ));
         }
 
         Ok(UndoExecutionResult {
-            summary: format!("Rückgängig: {}", tx.summary),
+            summary: crate::tr!(format!("Undone: {}", tx.summary), format!("Rückgängig: {}", tx.summary)),
             restored_text,
             restored_files,
         })
@@ -226,9 +226,9 @@ pub fn execute_tile_drop(
 ) -> Result<DropExecutionResult, String> {
     let base_target = PathBuf::from(tile.target_path.trim());
     if tile.target_path.trim().is_empty() {
-        return Err(format!(
-            "Für Kachel »{}« ist kein Zielordner hinterlegt.",
-            tile.name
+        return Err(crate::tr!(
+            format!("Tile “{}” has no target folder set.", tile.name),
+            format!("Für Kachel »{}« ist kein Zielordner hinterlegt.", tile.name)
         ));
     }
 
@@ -289,19 +289,24 @@ pub fn execute_tile_drop(
         }
 
         if count == 0 {
-            return Err("Keine gültigen Dateien zum Sortieren gefunden.".to_string());
+            return Err(crate::tr!("No valid files to sort.", "Keine gültigen Dateien zum Sortieren gefunden.").to_string());
         }
 
-        let verb = match effective_action {
-            TileAction::Move => "verschoben",
-            TileAction::Copy => "kopiert",
-        };
-        let label = if count == 1 {
-            "1 Datei".to_string()
+        let summary = if crate::i18n::is_german() {
+            let verb = match effective_action {
+                TileAction::Move => "verschoben",
+                TileAction::Copy => "kopiert",
+            };
+            let label = if count == 1 { "1 Datei".to_string() } else { format!("{count} Dateien") };
+            format!("{label} nach »{}« {verb}", tile.name)
         } else {
-            format!("{count} Dateien")
+            let verb = match effective_action {
+                TileAction::Move => "Moved",
+                TileAction::Copy => "Copied",
+            };
+            let label = if count == 1 { "1 file".to_string() } else { format!("{count} files") };
+            format!("{verb} {label} to “{}”", tile.name)
         };
-        let summary = format!("{label} nach »{}« {verb}", tile.name);
 
         undo_mgr.push(DropTransaction {
             id: tx_id.clone(),
@@ -323,7 +328,7 @@ pub fn execute_tile_drop(
     // Case 2: Text-Snippet drop -> YYYY-MM-DD_HH-MM_erste-woerter.{md|txt}
     if let Some(raw_text) = text {
         if raw_text.trim().is_empty() {
-            return Err("Leeres Text-Snippet kann nicht gespeichert werden.".to_string());
+            return Err(crate::tr!("Cannot save an empty text snippet.", "Leeres Text-Snippet kann nicht gespeichert werden.").to_string());
         }
 
         let file_name = build_snippet_filename(raw_text, tile.text_format);
@@ -333,13 +338,16 @@ pub fn execute_tile_drop(
             prepare_destination(&desired_dest, ConflictMode::AutoRename, &tx_id)?;
 
         fs::write(&final_dest, raw_text.as_bytes())
-            .map_err(|e| format!("Textdatei konnte nicht gespeichert werden: {e}"))?;
+            .map_err(|e| crate::tr!(format!("Could not save text file: {e}"), format!("Textdatei konnte nicht gespeichert werden: {e}")))?;
 
         let saved_name = final_dest
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or(file_name);
-        let summary = format!("»{saved_name}« in »{}« gespeichert", tile.name);
+        let summary = crate::tr!(
+            format!("Saved “{saved_name}” to “{}”", tile.name),
+            format!("»{saved_name}« in »{}« gespeichert", tile.name)
+        );
 
         actions.push(UndoAction::CreatedSnippetFile {
             created_path: final_dest,
@@ -363,7 +371,7 @@ pub fn execute_tile_drop(
         });
     }
 
-    Err("Weder Dateien noch Text im Drop enthalten.".to_string())
+    Err(crate::tr!("The drop contained neither files nor text.", "Weder Dateien noch Text im Drop enthalten.").to_string())
 }
 
 /// Builds `YYYY-MM-DD_HH-MM_erste-drei-vier-woerter.{md|txt}` from the text snippet.
@@ -440,9 +448,9 @@ fn ensure_dir_tracking_created(target: &Path) -> Result<Vec<PathBuf>, String> {
     missing.reverse();
     for dir in &missing {
         fs::create_dir(dir).map_err(|e| {
-            format!(
-                "Zielordner »{}« konnte nicht erstellt werden: {e}",
-                dir.display()
+            crate::tr!(
+                format!("Could not create target folder “{}”: {e}", dir.display()),
+                format!("Zielordner »{}« konnte nicht erstellt werden: {e}", dir.display())
             )
         })?;
     }
@@ -477,7 +485,7 @@ fn prepare_destination(
                     desired
                         .file_name()
                         .map(|s| s.to_string_lossy().to_string())
-                        .unwrap_or_else(|| "Ordner".to_string()),
+                        .unwrap_or_else(|| crate::tr!("Folder", "Ordner").to_string()),
                     None,
                 )
             } else {
@@ -485,7 +493,7 @@ fn prepare_destination(
                     desired
                         .file_stem()
                         .map(|s| s.to_string_lossy().to_string())
-                        .unwrap_or_else(|| "Datei".to_string()),
+                        .unwrap_or_else(|| crate::tr!("File", "Datei").to_string()),
                     desired
                         .extension()
                         .map(|e| e.to_string_lossy().to_string()),
@@ -502,7 +510,7 @@ fn prepare_destination(
                     return Ok((candidate, None));
                 }
             }
-            Err("Zu viele gleichnamige Dateien im Zielordner.".to_string())
+            Err(crate::tr!("Too many files with the same name in the target folder.", "Zu viele gleichnamige Dateien im Zielordner.").to_string())
         }
         ConflictMode::Overwrite => {
             // Back up existing destination safely into temp undo folder so Undo restores everything losslessly
@@ -524,11 +532,17 @@ fn prepare_destination(
 #[cfg(not(target_os = "windows"))]
 fn move_path_cross_volume(src: &Path, dst: &Path, replace_existing: bool) -> Result<(), String> {
     if !replace_existing && dst.exists() {
-        return Err(format!("Ziel »{}« existiert bereits.", dst.display()));
+        return Err(crate::tr!(
+            format!("Target “{}” already exists.", dst.display()),
+            format!("Ziel »{}« existiert bereits.", dst.display())
+        ));
     }
     if replace_existing && dst.exists() {
         remove_path_any(dst).map_err(|e| {
-            format!("Ziel »{}« konnte nicht ersetzt werden: {e}", dst.display())
+            crate::tr!(
+                format!("Could not replace target “{}”: {e}", dst.display()),
+                format!("Ziel »{}« konnte nicht ersetzt werden: {e}", dst.display())
+            )
         })?;
     }
     match fs::rename(src, dst) {
@@ -536,12 +550,15 @@ fn move_path_cross_volume(src: &Path, dst: &Path, replace_existing: bool) -> Res
         Err(e) if e.raw_os_error() == Some(18) => {
             copy_path_any(src, dst)?;
             remove_path_any(src).map_err(|e| {
-                format!("Quelle »{}« konnte nach Kopie nicht entfernt werden: {e}", src.display())
+                crate::tr!(
+                    format!("Could not remove source “{}” after copying: {e}", src.display()),
+                    format!("Quelle »{}« konnte nach Kopie nicht entfernt werden: {e}", src.display())
+                )
             })
         }
-        Err(e) => Err(format!(
-            "Datei »{}« konnte nicht verschoben werden: {e}",
-            src.display()
+        Err(e) => Err(crate::tr!(
+            format!("Could not move “{}”: {e}", src.display()),
+            format!("Datei »{}« konnte nicht verschoben werden: {e}", src.display())
         )),
     }
 }
@@ -574,7 +591,7 @@ fn move_path_cross_volume(src: &Path, dst: &Path, replace_existing: bool) -> Res
         // Cross-volume directory fallback: recursive copy + remove source
         copy_dir_recursive(src, dst)?;
         fs::remove_dir_all(src)
-            .map_err(|e| format!("Quellordner konnte nach Kopie nicht entfernt werden: {e}"))?;
+            .map_err(|e| crate::tr!(format!("Could not remove source folder after copying: {e}"), format!("Quellordner konnte nach Kopie nicht entfernt werden: {e}")))?;
         return Ok(());
     }
 
@@ -587,9 +604,9 @@ fn move_path_cross_volume(src: &Path, dst: &Path, replace_existing: bool) -> Res
 
     unsafe {
         MoveFileExW(PCWSTR(src_h.as_ptr()), PCWSTR(dst_h.as_ptr()), flags).map_err(|e| {
-            format!(
-                "Datei »{}« konnte nicht verschoben werden: {e}",
-                src.display()
+            crate::tr!(
+                format!("Could not move “{}”: {e}", src.display()),
+                format!("Datei »{}« konnte nicht verschoben werden: {e}", src.display())
             )
         })
     }
@@ -601,7 +618,7 @@ fn copy_path_any(src: &Path, dst: &Path) -> Result<(), String> {
     } else {
         fs::copy(src, dst)
             .map(|_| ())
-            .map_err(|e| format!("Datei »{}« konnte nicht kopiert werden: {e}", src.display()))
+            .map_err(|e| crate::tr!(format!("Could not copy “{}”: {e}", src.display()), format!("Datei »{}« konnte nicht kopiert werden: {e}", src.display())))
     }
 }
 

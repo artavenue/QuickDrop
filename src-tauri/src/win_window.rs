@@ -17,7 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 pub fn extract_hwnd(window: &WebviewWindow) -> Result<HWND, String> {
-    let raw = window.hwnd().map_err(|e| format!("HWND Fehler: {e}"))?;
+    let raw = window.hwnd().map_err(|e| format!("HWND error: {e}"))?;
     Ok(HWND(raw.0))
 }
 

@@ -52,6 +52,9 @@ pub struct TileConfig {
 #[serde(rename_all = "camelCase")]
 pub struct GlobalSettings {
     pub hotkey: String,
+    /// UI language: "en" (default) or "de"
+    #[serde(default = "default_language")]
+    pub language: String,
     pub shake_enabled: bool,
     /// 1 (low) to 5 (high), default 3
     pub shake_sensitivity: u8,
@@ -61,10 +64,15 @@ pub struct GlobalSettings {
     pub grid_columns: u8,
 }
 
+fn default_language() -> String {
+    "en".to_string()
+}
+
 impl Default for GlobalSettings {
     fn default() -> Self {
         Self {
             hotkey: "Alt+Space".to_string(),
+            language: default_language(),
             shake_enabled: true,
             shake_sensitivity: 3,
             explorer_only_shake: false,
@@ -110,13 +118,13 @@ impl AppConfig {
         let docs = dirs::document_dir()
             .or_else(dirs::home_dir)
             .unwrap_or_else(|| PathBuf::from("C:\\QuickDrop"));
-        let pics = dirs::picture_dir().unwrap_or_else(|| docs.join("Bilder"));
+        let pics = dirs::picture_dir().unwrap_or_else(|| docs.join("Pictures"));
         let downloads = dirs::download_dir().unwrap_or_else(|| docs.join("Downloads"));
 
         let default_tiles = vec![
             TileConfig {
                 id: "tile-images".to_string(),
-                name: "Random Bilder".to_string(),
+                name: "Random Images".to_string(),
                 target_path: normalize_display_path(&pics.join("QuickDrop")),
                 icon: "image".to_string(),
                 accent: "#60a5fa".to_string(),
@@ -127,8 +135,8 @@ impl AppConfig {
             },
             TileConfig {
                 id: "tile-projects".to_string(),
-                name: "Projekte".to_string(),
-                target_path: normalize_display_path(&docs.join("Projekte")),
+                name: "Projects".to_string(),
+                target_path: normalize_display_path(&docs.join("Projects")),
                 icon: "code".to_string(),
                 accent: "#a78bfa".to_string(),
                 action: TileAction::Move,
@@ -138,7 +146,7 @@ impl AppConfig {
             },
             TileConfig {
                 id: "tile-prompts".to_string(),
-                name: "Prompts & Notizen".to_string(),
+                name: "Prompts & Notes".to_string(),
                 target_path: normalize_display_path(&docs.join("Prompts")),
                 icon: "sparkles".to_string(),
                 accent: "#34d399".to_string(),
@@ -149,8 +157,8 @@ impl AppConfig {
             },
             TileConfig {
                 id: "tile-invoices".to_string(),
-                name: "Rechnungen".to_string(),
-                target_path: normalize_display_path(&docs.join("Rechnungen")),
+                name: "Invoices".to_string(),
+                target_path: normalize_display_path(&docs.join("Invoices")),
                 icon: "receipt".to_string(),
                 accent: "#fbbf24".to_string(),
                 action: TileAction::Move,
@@ -160,8 +168,8 @@ impl AppConfig {
             },
             TileConfig {
                 id: "tile-inbox".to_string(),
-                name: "Später sichten".to_string(),
-                target_path: normalize_display_path(&downloads.join("Sortiert")),
+                name: "Review later".to_string(),
+                target_path: normalize_display_path(&downloads.join("Sorted")),
                 icon: "inbox".to_string(),
                 accent: "#38bdf8".to_string(),
                 action: TileAction::Move,
@@ -171,8 +179,8 @@ impl AppConfig {
             },
             TileConfig {
                 id: "tile-archive".to_string(),
-                name: "Archiv".to_string(),
-                target_path: normalize_display_path(&docs.join("Archiv")),
+                name: "Archive".to_string(),
+                target_path: normalize_display_path(&docs.join("Archive")),
                 icon: "archive".to_string(),
                 accent: "#f472b6".to_string(),
                 action: TileAction::Copy,
@@ -188,7 +196,7 @@ impl AppConfig {
             modes: vec![
                 TileMode {
                     id: "mode-default".to_string(),
-                    name: "Standard".to_string(),
+                    name: "General".to_string(),
                     kind: ModeKind::Folders,
                     tiles: default_tiles,
                 },
@@ -213,6 +221,9 @@ impl AppConfig {
         let mut migrated = false;
         self.settings.shake_sensitivity = self.settings.shake_sensitivity.clamp(1, 5);
         self.settings.grid_columns = self.settings.grid_columns.clamp(2, 4);
+        if self.settings.language != "de" {
+            self.settings.language = "en".to_string();
+        }
 
         if self.modes.is_empty() {
             let legacy_tiles = std::mem::take(&mut self.tiles);
@@ -286,8 +297,8 @@ pub fn config_file_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
         .app_config_dir()
-        .map_err(|e| format!("App-Config-Ordner nicht gefunden: {e}"))?;
-    fs::create_dir_all(&dir).map_err(|e| format!("Config-Ordner konnte nicht erstellt werden: {e}"))?;
+        .map_err(|e| tr!(format!("App config folder not found: {e}"), format!("App-Config-Ordner nicht gefunden: {e}")))?;
+    fs::create_dir_all(&dir).map_err(|e| tr!(format!("Could not create config folder: {e}"), format!("Config-Ordner konnte nicht erstellt werden: {e}")))?;
     Ok(dir.join("config.json"))
 }
 
@@ -322,14 +333,14 @@ pub fn save_config(app: &AppHandle, cfg: &AppConfig) -> Result<(), String> {
 pub fn import_custom_tile_image(app: &AppHandle, source_path: &str) -> Result<String, String> {
     let src = PathBuf::from(source_path.trim());
     if !src.exists() || !src.is_file() {
-        return Err("Ausgewählte Bilddatei wurde nicht gefunden.".to_string());
+        return Err(crate::tr!("Selected image file not found.", "Ausgewählte Bilddatei wurde nicht gefunden.").to_string());
     }
     let dir = app
         .path()
         .app_config_dir()
-        .map_err(|e| format!("App-Config-Ordner nicht gefunden: {e}"))?
+        .map_err(|e| tr!(format!("App config folder not found: {e}"), format!("App-Config-Ordner nicht gefunden: {e}")))?
         .join("icons");
-    fs::create_dir_all(&dir).map_err(|e| format!("Icon-Ordner konnte nicht erstellt werden: {e}"))?;
+    fs::create_dir_all(&dir).map_err(|e| tr!(format!("Could not create icon folder: {e}"), format!("Icon-Ordner konnte nicht erstellt werden: {e}")))?;
 
     let ext = src
         .extension()
@@ -337,7 +348,7 @@ pub fn import_custom_tile_image(app: &AppHandle, source_path: &str) -> Result<St
         .filter(|e| !e.is_empty())
         .unwrap_or_else(|| "png".to_string());
     let dest = dir.join(format!("{}.{ext}", uuid::Uuid::new_v4()));
-    fs::copy(&src, &dest).map_err(|e| format!("Bild konnte nicht importiert werden: {e}"))?;
+    fs::copy(&src, &dest).map_err(|e| tr!(format!("Could not import image: {e}"), format!("Bild konnte nicht importiert werden: {e}")))?;
     Ok(normalize_display_path(&dest))
 }
 
@@ -347,7 +358,7 @@ fn save_config_atomic(path: &Path, cfg: &AppConfig) -> Result<(), String> {
     }
     let tmp = path.with_extension("json.tmp");
     let json = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    fs::write(&tmp, json).map_err(|e| format!("Fehler beim Schreiben von config.json.tmp: {e}"))?;
-    fs::rename(&tmp, path).map_err(|e| format!("Fehler beim Speichern von config.json: {e}"))?;
+    fs::write(&tmp, json).map_err(|e| tr!(format!("Error writing config.json.tmp: {e}"), format!("Fehler beim Schreiben von config.json.tmp: {e}")))?;
+    fs::rename(&tmp, path).map_err(|e| tr!(format!("Error saving config.json: {e}"), format!("Fehler beim Speichern von config.json: {e}")))?;
     Ok(())
 }

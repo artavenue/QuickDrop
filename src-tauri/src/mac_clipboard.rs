@@ -27,7 +27,7 @@ pub fn set_clipboard_files(paths: &[String], _is_cut: bool) -> Result<(), String
         })
         .collect();
     if urls.is_empty() {
-        return Err("Keine gültigen Dateien zum Kopieren.".to_string());
+        return Err(crate::tr!("No valid files to copy.", "Keine gültigen Dateien zum Kopieren.").to_string());
     }
     let array = NSArray::from_retained_slice(&urls);
     let pb = NSPasteboard::generalPasteboard();
@@ -35,7 +35,7 @@ pub fn set_clipboard_files(paths: &[String], _is_cut: bool) -> Result<(), String
     if pb.writeObjects(&array) {
         Ok(())
     } else {
-        Err("Zwischenablage konnte nicht beschrieben werden.".to_string())
+        Err(crate::tr!("Could not write to the clipboard.", "Zwischenablage konnte nicht beschrieben werden.").to_string())
     }
 }
 
@@ -46,7 +46,7 @@ pub fn set_clipboard_text(text: &str) -> Result<(), String> {
         if pb.setString_forType(&NSString::from_str(text), NSPasteboardTypeString) {
             Ok(())
         } else {
-            Err("Text konnte nicht in die Zwischenablage kopiert werden.".to_string())
+            Err(crate::tr!("Could not copy text to the clipboard.", "Text konnte nicht in die Zwischenablage kopiert werden.").to_string())
         }
     }
 }

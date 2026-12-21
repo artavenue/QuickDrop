@@ -689,3 +689,18 @@
   border-radius: 4px;
   color: #a5f3fc;
 }
+
+/* Language selector with inline SVG flags (emoji flags don't render on Windows) */
+.lang-control .seg-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lang-flag {
+  width: 16px;
+  height: 11px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.25);
+}

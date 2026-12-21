@@ -1,5 +1,6 @@
 import "./styles/tokens.css";
 import { isMac, isAppBundle } from "./platform";
+import { applyStaticTexts, t } from "./i18n";
 import "./styles/layout.css";
 import "./styles/settings.css";
 import "./styles/animations.css";
@@ -56,6 +57,7 @@ async function bootstrap(): Promise<void> {
   settingsBtn.innerHTML = ICONS.settings;
   closeBtn.innerHTML = ICONS.close;
 
+  applyStaticTexts();
   toast.init();
   initShelfComponent();
   initTileGridComponent(() => {
@@ -370,7 +372,7 @@ async function handleOleDragEvent(payload: OleDragEventPayload): Promise<void> {
     if (target.kind === "import-apps") {
       if (payload.kind !== "files" || payload.files.length === 0) {
         toast.show({
-          message: "Ziehe Apps, HTML-Dateien oder Skripte hierher.",
+          message: t("Drop apps, HTML files or scripts here.", "Ziehe Apps, HTML-Dateien oder Skripte hierher."),
           durationMs: 2200,
         });
         return;
@@ -384,8 +386,8 @@ async function handleOleDragEvent(payload: OleDragEventPayload): Promise<void> {
       if (filesOnly.length === 0) {
         toast.show({
           message: isMac
-            ? "Im Apps-Tab bitte Apps oder Dateien (.app, .html, .sh) ablegen."
-            : "Im Apps-Tab bitte Dateien (.exe, .html, .bat, .lnk) ablegen.",
+            ? t("The Apps tab takes apps or files (.app, .html, .sh).", "Im Apps-Tab bitte Apps oder Dateien (.app, .html, .sh) ablegen.")
+            : t("The Apps tab takes files (.exe, .html, .bat, .lnk).", "Im Apps-Tab bitte Dateien (.exe, .html, .bat, .lnk) ablegen."),
           isError: true,
           durationMs: 2500,
         });
@@ -399,7 +401,7 @@ async function handleOleDragEvent(payload: OleDragEventPayload): Promise<void> {
     if (target.kind === "import") {
       if (payload.kind !== "files" || payload.files.length === 0) {
         toast.show({
-          message: "Ziehe Dateien oder Ordner hierher.",
+          message: t("Drop files or folders here.", "Ziehe Dateien oder Ordner hierher."),
           durationMs: 2200,
         });
         return;

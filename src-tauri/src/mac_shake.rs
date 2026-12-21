@@ -157,5 +157,5 @@ pub fn spawn_mouse_shake_detector(app: AppHandle, params: SharedShakeParams) {
                 thread::sleep(Duration::from_millis(13));
             }
         })
-        .expect("Mouse-Shake-Thread konnte nicht gestartet werden");
+        .expect("Could not start mouse-shake thread");
 }

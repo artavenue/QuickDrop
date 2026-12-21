@@ -1,6 +1,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { fileManagerName, isMac, modKey } from "../platform";
+import { fileManagerName, isMac } from "../platform";
+import { applyStaticTexts, modKey, plural, t } from "../i18n";
 import { suggestTileMetadataFromPath } from "../folder-suggest";
 import { getBuiltInTileIcon, ICONS } from "../icons";
 import { store } from "../state";
@@ -43,13 +44,20 @@ const ACCENT_SWATCHES = [
   "#94a3b8",
 ];
 
-const SENSITIVITY_LABELS: Record<number, string> = {
-  1: "Kräftig",
-  2: "Mittel-fest",
-  3: "Standard",
-  4: "Leicht",
-  5: "Sehr leicht",
-};
+function sensitivityLabel(level: number): string {
+  const labels: Record<number, [string, string]> = {
+    1: ["Strong", "Kräftig"],
+    2: ["Firm", "Mittel-fest"],
+    3: ["Default", "Standard"],
+    4: ["Light", "Leicht"],
+    5: ["Very light", "Sehr leicht"],
+  };
+  const [en, de] = labels[level] ?? labels[3];
+  return t(en, de);
+}
+
+const FLAG_UK = `<svg class="lang-flag" viewBox="0 0 60 30" aria-hidden="true"><clipPath id="qd-flag-uk-s"><path d="M0,0 v30 h60 v-30 z"/></clipPath><clipPath id="qd-flag-uk-t"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><g clip-path="url(#qd-flag-uk-s)"><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#qd-flag-uk-t)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></g></svg>`;
+const FLAG_DE = `<svg class="lang-flag" viewBox="0 0 5 3" aria-hidden="true"><rect width="5" height="3" y="0" fill="#000"/><rect width="5" height="2" y="1" fill="#DD0000"/><rect width="5" height="1" y="2" fill="#FFCE00"/></svg>`;
 
 class SettingsController {
   private activeTab: SettingsTab = "tiles";
@@ -96,18 +104,19 @@ class SettingsController {
       <div class="settings-nav">
         <button id="settings-back" type="button" class="settings-back-btn">
           ${ICONS.arrowLeft}
-          <span>Fertig</span>
+          <span data-i18n="settingsDone"></span>
         </button>
         <div class="segmented-tabs" role="tablist">
-          <button type="button" class="segmented-tab" data-tab="tiles">Kacheln</button>
-          <button type="button" class="segmented-tab" data-tab="general">Allgemein</button>
-          <button type="button" class="segmented-tab" data-tab="tips">Tipps</button>
+          <button type="button" class="segmented-tab" data-tab="tiles" data-i18n="tabTiles"></button>
+          <button type="button" class="segmented-tab" data-tab="general" data-i18n="tabGeneral"></button>
+          <button type="button" class="segmented-tab" data-tab="tips" data-i18n="tabTips"></button>
         </div>
       </div>
       <div id="settings-body" class="settings-body"></div>
     `;
 
     this.bodyEl = this.root.querySelector("#settings-body")!;
+    applyStaticTexts(this.root);
 
     this.root.querySelector("#settings-back")!.addEventListener("click", () => {
       this.recordingHotkey = false;
@@ -162,7 +171,7 @@ class SettingsController {
         hotkeyBadge.textContent = store.effectiveHotkey.replace(/\+/g, " + ");
       }
       if (!silent) {
-        toast.show({ message: "Gespeichert", durationMs: 1400 });
+        toast.show({ message: t("Saved", "Gespeichert"), durationMs: 1400 });
       }
     } catch (err) {
       toast.show({ message: String(err), isError: true, durationMs: 3000 });
@@ -212,7 +221,7 @@ class SettingsController {
     const addModeBtn = document.createElement("button");
     addModeBtn.type = "button";
     addModeBtn.className = "mini-icon-btn";
-    addModeBtn.title = "Neuen Modus anlegen (z. B. AI)";
+    addModeBtn.title = t("Create new mode (e.g. AI)", "Neuen Modus anlegen (z. B. AI)");
     addModeBtn.innerHTML = ICONS.plus;
     addModeBtn.addEventListener("click", () => {
       this.modeActionBar = this.modeActionBar === "new" ? "none" : "new";
@@ -222,7 +231,7 @@ class SettingsController {
     const renameModeBtn = document.createElement("button");
     renameModeBtn.type = "button";
     renameModeBtn.className = "mini-icon-btn";
-    renameModeBtn.title = "Modus umbenennen";
+    renameModeBtn.title = t("Rename mode", "Modus umbenennen");
     renameModeBtn.innerHTML = ICONS.edit;
     renameModeBtn.addEventListener("click", () => {
       this.modeActionBar = this.modeActionBar === "rename" ? "none" : "rename";
@@ -235,7 +244,7 @@ class SettingsController {
       const delModeBtn = document.createElement("button");
       delModeBtn.type = "button";
       delModeBtn.className = "mini-icon-btn mini-icon-btn--danger";
-      delModeBtn.title = "Modus löschen";
+      delModeBtn.title = t("Delete mode", "Modus löschen");
       delModeBtn.innerHTML = ICONS.clear;
       delModeBtn.addEventListener("click", async () => {
         const next = this.cloneConfig();
@@ -266,14 +275,14 @@ class SettingsController {
       inp.className = "text-input";
       inp.placeholder =
         this.modeActionBar === "new"
-          ? "Modus-Name (z. B. AI, Arbeit…)"
-          : "Neuer Name…";
+          ? t("Mode name (e.g. AI, Work…)", "Modus-Name (z. B. AI, Arbeit…)")
+          : t("New name…", "Neuer Name…");
       inp.value = this.modeActionBar === "rename" ? mode.name : "";
 
       const okBtn = document.createElement("button");
       okBtn.type = "button";
       okBtn.className = "btn-primary-glass";
-      okBtn.textContent = this.modeActionBar === "new" ? "Anlegen" : "OK";
+      okBtn.textContent = this.modeActionBar === "new" ? t("Create", "Anlegen") : "OK";
 
       const commit = async (): Promise<void> => {
         const val = inp.value.trim();
@@ -317,12 +326,12 @@ class SettingsController {
 
     const header = document.createElement("div");
     header.className = "settings-tiles-header";
-    header.innerHTML = `<span class="settings-subtle-hint">${mode.tiles.length} Kacheln in »${escapeHtml(mode.name)}«</span>`;
+    header.innerHTML = `<span class="settings-subtle-hint">${plural(mode.tiles.length, "tile", "tiles", "Kachel", "Kacheln")} ${t(`in “${escapeHtml(mode.name)}”`, `in »${escapeHtml(mode.name)}«`)}</span>`;
 
     const addBtn = document.createElement("button");
     addBtn.type = "button";
     addBtn.className = "btn-primary-glass";
-    addBtn.innerHTML = `${ICONS.plus}<span>Neue Kachel</span>`;
+    addBtn.innerHTML = `${ICONS.plus}<span>${t("New tile", "Neue Kachel")}</span>`;
     addBtn.addEventListener("click", () => {
       this.isNewTile = true;
       this.editingTile = {
@@ -354,7 +363,7 @@ class SettingsController {
 
       const grip = document.createElement("span");
       grip.className = "drag-grip";
-      grip.title = "Ziehen zum Umsortieren";
+      grip.title = t("Drag to reorder", "Ziehen zum Umsortieren");
       grip.innerHTML = ICONS.grip;
       this.bindRowReorder(grip, row, list, mode.id);
 
@@ -393,7 +402,7 @@ class SettingsController {
       const editBtn = document.createElement("button");
       editBtn.type = "button";
       editBtn.className = "mini-icon-btn";
-      editBtn.title = "Kachel bearbeiten";
+      editBtn.title = t("Edit tile", "Kachel bearbeiten");
       editBtn.innerHTML = ICONS.edit;
       editBtn.addEventListener("click", () => {
         this.isNewTile = false;
@@ -404,7 +413,7 @@ class SettingsController {
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "mini-icon-btn mini-icon-btn--danger";
-      delBtn.title = "Kachel löschen";
+      delBtn.title = t("Delete tile", "Kachel löschen");
       delBtn.innerHTML = ICONS.clear;
       delBtn.addEventListener("click", async () => {
         const next = this.cloneConfig();
@@ -515,51 +524,51 @@ class SettingsController {
         <span class="editor-title">${
           this.isNewTile
             ? isAppTile
-              ? "Neue App / Datei anlegen"
-              : "Neue Kachel anlegen"
+              ? t("New app / file", "Neue App / Datei anlegen")
+              : t("New tile", "Neue Kachel anlegen")
             : isAppTile
-              ? "App-Starter bearbeiten"
-              : "Kachel bearbeiten"
+              ? t("Edit app launcher", "App-Starter bearbeiten")
+              : t("Edit tile", "Kachel bearbeiten")
         }</span>
       </div>
 
       <div class="field-group">
-        <label class="field-label" for="ed-name">Name</label>
-        <input id="ed-name" class="text-input" type="text" placeholder="${isAppTile ? "z. B. Artillerie-Rechner, Tool…" : "z. B. Rechnungen, Projekte…"}" value="${escapeHtml(tile.name)}" />
+        <label class="field-label" for="ed-name">${t("Name", "Name")}</label>
+        <input id="ed-name" class="text-input" type="text" placeholder="${isAppTile ? t("e.g. Calculator, Tool…", "z. B. Artillerie-Rechner, Tool…") : t("e.g. Invoices, Projects…", "z. B. Rechnungen, Projekte…")}" value="${escapeHtml(tile.name)}" />
       </div>
 
       <div class="field-group">
-        <label class="field-label" for="ed-path">${isAppTile ? "Datei / App / HTML-Pfad" : "Zielordner"}</label>
+        <label class="field-label" for="ed-path">${isAppTile ? t("File / app / HTML path", "Datei / App / HTML-Pfad") : t("Target folder", "Zielordner")}</label>
         <div class="field-row">
           <input id="ed-path" class="text-input" type="text" placeholder="${isMac ? "/Users/…" : "C:\\Users\\…"}" value="${escapeHtml(tile.targetPath)}" />
-          <button id="ed-browse-dir" type="button" class="btn-secondary-glass">${isAppTile ? "Datei…" : "Ordner…"}</button>
+          <button id="ed-browse-dir" type="button" class="btn-secondary-glass">${isAppTile ? t("File…", "Datei…") : t("Folder…", "Ordner…")}</button>
         </div>
       </div>
 
       <div class="field-group">
-        <span class="field-label">Icon oder eigenes Bild</span>
+        <span class="field-label">${t("Icon or custom image", "Icon oder eigenes Bild")}</span>
         <div id="ed-icon-picker" class="icon-picker-grid"></div>
         <div id="ed-color-picker" class="color-swatch-row"></div>
       </div>
 
       <div class="field-group${isAppTile ? " hidden" : ""}">
-        <span class="field-label">Standard-Aktion bei Dateien</span>
+        <span class="field-label">${t("Default action for files", "Standard-Aktion bei Dateien")}</span>
         <div id="ed-action" class="seg-control">
-          <button type="button" class="seg-opt" data-val="move">Verschieben</button>
-          <button type="button" class="seg-opt" data-val="copy">Kopieren</button>
+          <button type="button" class="seg-opt" data-val="move">${t("Move", "Verschieben")}</button>
+          <button type="button" class="seg-opt" data-val="copy">${t("Copy", "Kopieren")}</button>
         </div>
       </div>
 
       <div class="field-group${isAppTile ? " hidden" : ""}">
-        <span class="field-label">Bei Namenskonflikt</span>
+        <span class="field-label">${t("On name conflict", "Bei Namenskonflikt")}</span>
         <div id="ed-conflict" class="seg-control">
-          <button type="button" class="seg-opt" data-val="auto_rename">Auto-Rename</button>
-          <button type="button" class="seg-opt" data-val="overwrite">Überschreiben</button>
+          <button type="button" class="seg-opt" data-val="auto_rename">${t("Auto-rename", "Auto-Rename")}</button>
+          <button type="button" class="seg-opt" data-val="overwrite">${t("Overwrite", "Überschreiben")}</button>
         </div>
       </div>
 
       <div class="field-group${isAppTile ? " hidden" : ""}">
-        <span class="field-label">Text-Snippets speichern als</span>
+        <span class="field-label">${t("Save text snippets as", "Text-Snippets speichern als")}</span>
         <div id="ed-textfmt" class="seg-control">
           <button type="button" class="seg-opt" data-val="md">.md (Markdown)</button>
           <button type="button" class="seg-opt" data-val="txt">.txt (Text)</button>
@@ -568,15 +577,15 @@ class SettingsController {
 
       <div class="setting-row${isAppTile ? " hidden" : ""}" style="padding: 4px 0;">
         <div class="setting-row-text">
-          <span class="setting-row-title">Datums-Unterordner (YYYY-MM)</span>
-          <span class="setting-row-desc">Sortiert automatisch in Monatsordner</span>
+          <span class="setting-row-title">${t("Date subfolder (YYYY-MM)", "Datums-Unterordner (YYYY-MM)")}</span>
+          <span class="setting-row-desc">${t("Sorts into monthly folders automatically", "Sortiert automatisch in Monatsordner")}</span>
         </div>
-        <button id="ed-date-sub" type="button" class="ios-switch${tile.dateSubfolder ? " is-on" : ""}" aria-label="Datums-Unterordner"></button>
+        <button id="ed-date-sub" type="button" class="ios-switch${tile.dateSubfolder ? " is-on" : ""}" aria-label="${t("Date subfolder", "Datums-Unterordner")}"></button>
       </div>
 
       <div class="editor-footer">
-        <button id="ed-cancel" type="button" class="btn-secondary-glass">Abbrechen</button>
-        <button id="ed-save" type="button" class="btn-primary-glass">Speichern</button>
+        <button id="ed-cancel" type="button" class="btn-secondary-glass">${t("Cancel", "Abbrechen")}</button>
+        <button id="ed-save" type="button" class="btn-primary-glass">${t("Save", "Speichern")}</button>
       </div>
     `;
 
@@ -590,8 +599,8 @@ class SettingsController {
         directory: !isAppTile,
         multiple: false,
         title: isAppTile
-          ? "App, HTML-Datei oder Skript wählen"
-          : "Zielordner für Kachel wählen",
+          ? t("Choose app, HTML file or script", "App, HTML-Datei oder Skript wählen")
+          : t("Choose target folder for tile", "Zielordner für Kachel wählen"),
         defaultPath: pathInput.value || undefined,
       });
       if (typeof selected === "string" && selected.trim()) {
@@ -639,14 +648,14 @@ class SettingsController {
       );
       customImgBtn.className = `btn-secondary-glass${isCustom ? " is-selected" : ""}`;
       customImgBtn.style.height = "30px";
-      customImgBtn.textContent = isCustom ? "Bild ändern…" : "Eigenes Bild…";
+      customImgBtn.textContent = isCustom ? t("Change image…", "Bild ändern…") : t("Custom image…", "Eigenes Bild…");
       customImgBtn.addEventListener("click", async () => {
         const picked = await open({
           multiple: false,
-          title: "Bild für Kachel auswählen",
+          title: t("Choose image for tile", "Bild für Kachel auswählen"),
           filters: [
             {
-              name: "Bilder",
+              name: t("Images", "Bilder"),
               extensions: ["png", "jpg", "jpeg", "webp", "ico", "svg", "gif"],
             },
           ],
@@ -723,12 +732,12 @@ class SettingsController {
       tile.name = nameInput.value.trim();
       tile.targetPath = pathInput.value.trim();
       if (!tile.name) {
-        toast.show({ message: "Bitte gib einen Namen ein.", isError: true, durationMs: 2200 });
+        toast.show({ message: t("Please enter a name.", "Bitte gib einen Namen ein."), isError: true, durationMs: 2200 });
         nameInput.focus();
         return;
       }
       if (!tile.targetPath) {
-        toast.show({ message: "Bitte wähle einen Zielordner.", isError: true, durationMs: 2200 });
+        toast.show({ message: t("Please choose a target folder.", "Bitte wähle einen Zielordner."), isError: true, durationMs: 2200 });
         pathInput.focus();
         return;
       }
@@ -765,8 +774,19 @@ class SettingsController {
     group1.innerHTML = `
       <div class="setting-row">
         <div class="setting-row-text">
-          <span class="setting-row-title">Kacheln pro Zeile</span>
-          <span class="setting-row-desc">Kompakt oder mehr Platz pro Zeile</span>
+          <span class="setting-row-title">${t("Language", "Sprache")}</span>
+          <span class="setting-row-desc">${t("App interface language", "Sprache der Oberfläche")}</span>
+        </div>
+        <div id="set-language" class="seg-control lang-control">
+          <button type="button" class="seg-opt" data-val="en" title="English">${FLAG_UK}<span>English</span></button>
+          <button type="button" class="seg-opt" data-val="de" title="Deutsch">${FLAG_DE}<span>Deutsch</span></button>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-row-text">
+          <span class="setting-row-title">${t("Tiles per row", "Kacheln pro Zeile")}</span>
+          <span class="setting-row-desc">${t("Compact or more room per row", "Kompakt oder mehr Platz pro Zeile")}</span>
         </div>
         <div id="set-cols" class="seg-control" style="min-width: 112px;">
           <button type="button" class="seg-opt" data-val="2">2</button>
@@ -777,16 +797,16 @@ class SettingsController {
 
       <div class="setting-row">
         <div class="setting-row-text">
-          <span class="setting-row-title">Global-Hotkey</span>
-          <span class="setting-row-desc">Klicken &amp; neue Kombination drücken</span>
+          <span class="setting-row-title">${t("Global hotkey", "Global-Hotkey")}</span>
+          <span class="setting-row-desc">${t("Click &amp; press a new combination", "Klicken &amp; neue Kombination drücken")}</span>
         </div>
         <button id="set-hotkey" type="button" class="hotkey-recorder">${escapeHtml(store.effectiveHotkey.replace(/\+/g, " + "))}</button>
       </div>
 
       <div class="setting-row">
         <div class="setting-row-text">
-          <span class="setting-row-title">${isMac ? "Bei Anmeldung starten" : "Mit Windows starten"}</span>
-          <span class="setting-row-desc">${isMac ? "Läuft leise in der Menüleiste" : "Läuft leise im System-Tray"}</span>
+          <span class="setting-row-title">${isMac ? t("Launch at login", "Bei Anmeldung starten") : t("Start with Windows", "Mit Windows starten")}</span>
+          <span class="setting-row-desc">${isMac ? t("Runs quietly in the menu bar", "Läuft leise in der Menüleiste") : t("Runs quietly in the system tray", "Läuft leise im System-Tray")}</span>
         </div>
         <button id="set-autostart" type="button" class="ios-switch${s.autostart ? " is-on" : ""}" aria-label="Autostart"></button>
       </div>
@@ -797,33 +817,46 @@ class SettingsController {
     group2.innerHTML = `
       <div class="setting-row">
         <div class="setting-row-text">
-          <span class="setting-row-title">Mouse-Shake-Trigger</span>
-          <span class="setting-row-desc">Öffnet beim Schütteln gezogener Dateien</span>
+          <span class="setting-row-title">${t("Mouse shake trigger", "Mouse-Shake-Trigger")}</span>
+          <span class="setting-row-desc">${t("Opens when you shake dragged files", "Öffnet beim Schütteln gezogener Dateien")}</span>
         </div>
         <button id="set-shake-enabled" type="button" class="ios-switch${s.shakeEnabled ? " is-on" : ""}" aria-label="Mouse-Shake"></button>
       </div>
 
       <div class="setting-row">
         <div class="setting-row-text">
-          <span class="setting-row-title">Shake-Empfindlichkeit</span>
-          <span class="setting-row-desc">Wie leicht das Schütteln auslöst</span>
+          <span class="setting-row-title">${t("Shake sensitivity", "Shake-Empfindlichkeit")}</span>
+          <span class="setting-row-desc">${t("How easily a shake triggers", "Wie leicht das Schütteln auslöst")}</span>
         </div>
         <div class="range-wrap">
           <input id="set-shake-sens" class="range-slider" type="range" min="1" max="5" step="1" value="${s.shakeSensitivity}" />
-          <span id="set-shake-sens-val" class="range-val">${SENSITIVITY_LABELS[s.shakeSensitivity] ?? "Standard"}</span>
+          <span id="set-shake-sens-val" class="range-val">${sensitivityLabel(s.shakeSensitivity)}</span>
         </div>
       </div>
 
       <div class="setting-row">
         <div class="setting-row-text">
-          <span class="setting-row-title">${isMac ? "Nur Finder &amp; Schreibtisch" : "Nur Explorer &amp; Desktop"}</span>
-          <span class="setting-row-desc">Zusätzlicher Filter (Spiele sind immer geschützt)</span>
+          <span class="setting-row-title">${isMac ? t("Finder &amp; Desktop only", "Nur Finder &amp; Schreibtisch") : t("Explorer &amp; Desktop only", "Nur Explorer &amp; Desktop")}</span>
+          <span class="setting-row-desc">${t("Extra filter (games are always protected)", "Zusätzlicher Filter (Spiele sind immer geschützt)")}</span>
         </div>
-        <button id="set-explorer-only" type="button" class="ios-switch${s.explorerOnlyShake ? " is-on" : ""}" aria-label="Nur Explorer"></button>
+        <button id="set-explorer-only" type="button" class="ios-switch${s.explorerOnlyShake ? " is-on" : ""}" aria-label="${isMac ? "Finder" : "Explorer"}"></button>
       </div>
     `;
 
     this.bodyEl.append(group1, group2);
+
+    // Language selector (English default / German)
+    bindSegmentedControl<string>(
+      group1.querySelector("#set-language")!,
+      s.language === "de" ? "de" : "en",
+      async (val) => {
+        const next = this.cloneConfig();
+        if (!next) return;
+        next.settings.language = val === "de" ? "de" : "en";
+        await this.persistConfig(next, true);
+        this.render();
+      }
+    );
 
     // Columns selector
     bindSegmentedControl<string>(
@@ -843,7 +876,7 @@ class SettingsController {
       if (this.recordingHotkey) return;
       this.recordingHotkey = true;
       hotkeyBtn.classList.add("is-recording");
-      hotkeyBtn.textContent = "Drücke Taste…";
+      hotkeyBtn.textContent = t("Press keys…", "Drücke Taste…");
 
       const onKey = async (ev: KeyboardEvent): Promise<void> => {
         ev.preventDefault();
@@ -863,7 +896,9 @@ class SettingsController {
         if (ev.shiftKey) parts.push("Shift");
         if (parts.length === 0) {
           toast.show({
-            message: isMac ? "Bitte mindestens ⌘, ⌥, ⌃ oder ⇧ kombinieren." : "Bitte mindestens Alt, Strg oder Shift kombinieren.",
+            message: isMac
+              ? t("Please combine with at least ⌘, ⌥, ⌃ or ⇧.", "Bitte mindestens ⌘, ⌥, ⌃ oder ⇧ kombinieren.")
+              : t("Please combine with at least Alt, Ctrl or Shift.", "Bitte mindestens Alt, Strg oder Shift kombinieren."),
             isError: true,
             durationMs: 2200,
           });
@@ -920,7 +955,7 @@ class SettingsController {
     const sensLabel = group2.querySelector<HTMLElement>("#set-shake-sens-val")!;
     sensSlider.addEventListener("input", () => {
       const v = Number(sensSlider.value);
-      sensLabel.textContent = SENSITIVITY_LABELS[v] ?? "Standard";
+      sensLabel.textContent = sensitivityLabel(v);
     });
     sensSlider.addEventListener("change", async () => {
       const next = this.cloneConfig();
@@ -935,57 +970,59 @@ class SettingsController {
   // =========================================================================
   private renderTipsTab(): void {
     const hotkey = escapeHtml(store.effectiveHotkey.replace(/\+/g, " + "));
+    const mod = modKey();
+    const fm = fileManagerName;
+    const tip = (icon: string, title: string, text: string): string => `
+        <div class="tip-card">
+          <div class="tip-icon">${icon}</div>
+          <div class="tip-content">
+            <div class="tip-title">${title}</div>
+            <div class="tip-text">${text}</div>
+          </div>
+        </div>`;
+
     this.bodyEl.innerHTML = `
       <div class="tips-list">
-        <div class="tip-card">
-          <div class="tip-icon">${ICONS.keyboard}</div>
-          <div class="tip-content">
-            <div class="tip-title">Öffnen &amp; Mouse-Shake</div>
-            <div class="tip-text">
-              Drücke <kbd>${hotkey}</kbd> oder greife Dateien im ${fileManagerName} und schüttle die Maus kurz – QuickDrop erscheint direkt am Cursor. Vollbild-Spiele &amp; versteckte Cursor blockieren den Shake automatisch.
-            </div>
-          </div>
-        </div>
-
-        <div class="tip-card">
-          <div class="tip-icon">${ICONS.pin}</div>
-          <div class="tip-content">
-            <div class="tip-title">Pin-Button (oben rechts)</div>
-            <div class="tip-text">
-              Normalerweise blendet sich QuickDrop nach einem Drop (sobald der Undo-Toast abläuft) automatisch wieder aus. Ist der <strong>Pin</strong> aktiv, bleibt das Fenster dauerhaft offen – ideal zum Durchsortieren vieler Dateien.
-            </div>
-          </div>
-        </div>
-
-        <div class="tip-card">
-          <div class="tip-icon">${ICONS.stack}</div>
-          <div class="tip-content">
-            <div class="tip-title">Temporäre Ablage (Shelf)</div>
-            <div class="tip-text">
-              Dateien oben reinziehen oder mit <kbd>${modKey}</kbd>+<kbd>V</kbd> einfügen (es wird noch nichts verschoben). Du kannst sie einzeln oder über <strong>Alle ziehen</strong> als Stapel in beliebige Apps (Browser, Discord, ${fileManagerName}) oder nach unten auf eine Kachel ziehen. <kbd>${modKey}</kbd>+<kbd>C</kbd> / <kbd>${modKey}</kbd>+<kbd>X</kbd> funktionieren direkt mit dem ${fileManagerName}.
-            </div>
-          </div>
-        </div>
-
-        <div class="tip-card">
-          <div class="tip-icon">${ICONS.textSnippet}</div>
-          <div class="tip-content">
-            <div class="tip-title">Text-Snippets &amp; automatische Dateinamen</div>
-            <div class="tip-text">
-              Markierten Text reinziehen oder <kbd>${modKey}</kbd>+<kbd>V</kbd> drücken. Ein <strong>Klick</strong> auf die Karte kopiert den Text sofort zurück in die Zwischenablage. Auf eine Kachel gezogen wird er automatisch als <code>YYYY-MM-DD_HH-MM_erste-woerter.md</code> (oder <code>.txt</code>) gespeichert.
-            </div>
-          </div>
-        </div>
-
-        <div class="tip-card">
-          <div class="tip-icon">${ICONS.undo}</div>
-          <div class="tip-content">
-            <div class="tip-title">Rückgängig &amp; Ordner öffnen</div>
-            <div class="tip-text">
-              <kbd>${modKey}</kbd>+<kbd>Z</kbd> oder <strong>Rückgängig</strong> im Toast macht den letzten Drop komplett rückgängig (inkl. neu angelegtem <code>YYYY-MM</code>-Ordner). <strong>Rechtsklick</strong> oder <strong>Doppelklick</strong> auf eine Kachel öffnet deren Zielordner im ${fileManagerName}.
-            </div>
-          </div>
-        </div>
+        ${tip(
+          ICONS.keyboard,
+          t("Open &amp; mouse shake", "Öffnen &amp; Mouse-Shake"),
+          t(
+            `Press <kbd>${hotkey}</kbd> or grab files in ${fm} and give the mouse a quick shake – QuickDrop appears right at the cursor. Fullscreen games &amp; hidden cursors block the shake automatically.`,
+            `Drücke <kbd>${hotkey}</kbd> oder greife Dateien im ${fm} und schüttle die Maus kurz – QuickDrop erscheint direkt am Cursor. Vollbild-Spiele &amp; versteckte Cursor blockieren den Shake automatisch.`
+          )
+        )}
+        ${tip(
+          ICONS.pin,
+          t("Pin button (top right)", "Pin-Button (oben rechts)"),
+          t(
+            `Normally QuickDrop hides itself again after a drop (once the undo toast expires). With <strong>Pin</strong> enabled the window stays open – ideal for sorting lots of files.`,
+            `Normalerweise blendet sich QuickDrop nach einem Drop (sobald der Undo-Toast abläuft) automatisch wieder aus. Ist der <strong>Pin</strong> aktiv, bleibt das Fenster dauerhaft offen – ideal zum Durchsortieren vieler Dateien.`
+          )
+        )}
+        ${tip(
+          ICONS.stack,
+          t("Temporary shelf", "Temporäre Ablage (Shelf)"),
+          t(
+            `Drag files in at the top or paste them with <kbd>${mod}</kbd>+<kbd>V</kbd> (nothing is moved yet). Drag them out one by one or as a stack via <strong>Drag all</strong> into any app (browser, Discord, ${fm}) or down onto a tile. <kbd>${mod}</kbd>+<kbd>C</kbd> / <kbd>${mod}</kbd>+<kbd>X</kbd> work directly with ${fm}.`,
+            `Dateien oben reinziehen oder mit <kbd>${mod}</kbd>+<kbd>V</kbd> einfügen (es wird noch nichts verschoben). Du kannst sie einzeln oder über <strong>Alle ziehen</strong> als Stapel in beliebige Apps (Browser, Discord, ${fm}) oder nach unten auf eine Kachel ziehen. <kbd>${mod}</kbd>+<kbd>C</kbd> / <kbd>${mod}</kbd>+<kbd>X</kbd> funktionieren direkt mit dem ${fm}.`
+          )
+        )}
+        ${tip(
+          ICONS.textSnippet,
+          t("Text snippets &amp; automatic file names", "Text-Snippets &amp; automatische Dateinamen"),
+          t(
+            `Drag selected text in or press <kbd>${mod}</kbd>+<kbd>V</kbd>. A <strong>click</strong> on the card copies the text straight back to the clipboard. Dropped on a tile, it is saved automatically as <code>YYYY-MM-DD_HH-MM_first-words.md</code> (or <code>.txt</code>).`,
+            `Markierten Text reinziehen oder <kbd>${mod}</kbd>+<kbd>V</kbd> drücken. Ein <strong>Klick</strong> auf die Karte kopiert den Text sofort zurück in die Zwischenablage. Auf eine Kachel gezogen wird er automatisch als <code>YYYY-MM-DD_HH-MM_erste-woerter.md</code> (oder <code>.txt</code>) gespeichert.`
+          )
+        )}
+        ${tip(
+          ICONS.undo,
+          t("Undo &amp; open folders", "Rückgängig &amp; Ordner öffnen"),
+          t(
+            `<kbd>${mod}</kbd>+<kbd>Z</kbd> or <strong>Undo</strong> in the toast fully reverts the last drop (including a newly created <code>YYYY-MM</code> folder). <strong>Right-click</strong> or <strong>double-click</strong> a tile to open its target folder in ${fm}.`,
+            `<kbd>${mod}</kbd>+<kbd>Z</kbd> oder <strong>Rückgängig</strong> im Toast macht den letzten Drop komplett rückgängig (inkl. neu angelegtem <code>YYYY-MM</code>-Ordner). <strong>Rechtsklick</strong> oder <strong>Doppelklick</strong> auf eine Kachel öffnet deren Zielordner im ${fm}.`
+          )
+        )}
       </div>
     `;
   }

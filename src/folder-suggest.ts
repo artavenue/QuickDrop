@@ -80,7 +80,7 @@ export function createTileFromFolderPath(
   indexHint: number
 ): TileConfig {
   const suggestion = suggestTileMetadataFromPath(folderPath);
-  const leaf = folderPath.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "Ordner";
+  const leaf = folderPath.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "Folder";
   return {
     id: `tile-${crypto.randomUUID().slice(0, 8)}`,
     name: suggestion.title || leaf,

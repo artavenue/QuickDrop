@@ -3,6 +3,7 @@ import { getFileIconForExt, ICONS } from "../icons";
 import { formatBytes, store } from "../state";
 import { ShelfEntry } from "../types";
 import { toast } from "./toast";
+import { plural, t } from "../i18n";
 
 let isNativeDragRunning = false;
 
@@ -62,8 +63,8 @@ export async function copyShelfToClipboard(isCut: boolean): Promise<void> {
       flashActionButton(
         isCut ? "btn-shelf-cut" : "btn-shelf-copy",
         isCut ? "label-cut" : "label-copy",
-        isCut ? "Ausgeschnitten ✓" : "Kopiert ✓",
-        isCut ? "Ausschneiden" : "Kopieren"
+        isCut ? t("Cut ✓", "Ausgeschnitten ✓") : t("Copied ✓", "Kopiert ✓"),
+        isCut ? t("Cut", "Ausschneiden") : t("Copy", "Kopieren")
       );
     } else if (textEntries.length > 0) {
       const combined = textEntries.map((t) => t.text).join("\n\n");
@@ -74,8 +75,8 @@ export async function copyShelfToClipboard(isCut: boolean): Promise<void> {
         flashActionButton(
           "btn-shelf-copy",
           "label-copy",
-          "Kopiert ✓",
-          "Kopieren"
+          t("Copied ✓", "Kopiert ✓"),
+          t("Copy", "Kopieren")
         );
       }
     }
@@ -133,10 +134,10 @@ export function renderShelf(): void {
   metaBar.classList.remove("hidden");
 
   countBadge.textContent =
-    total === 1 ? "1 Element" : `${total} Elemente`;
+    plural(total, "item", "items", "Element", "Elemente");
 
   if (fileCount >= 2) {
-    dragAllLabel.textContent = `Alle ${fileCount} ziehen`;
+    dragAllLabel.textContent = t(`Drag all ${fileCount}`, `Alle ${fileCount} ziehen`);
     dragAllPill.classList.remove("hidden");
   } else {
     dragAllPill.classList.add("hidden");
@@ -193,21 +194,21 @@ function createShelfItemNode(item: ShelfEntry): HTMLElement {
     meta.appendChild(tag);
 
     const lenSpan = document.createElement("span");
-    lenSpan.textContent = `${item.charCount.toLocaleString("de-DE")} Zeichen`;
+    lenSpan.textContent = plural(item.charCount, "character", "characters", "Zeichen", "Zeichen");
     meta.appendChild(lenSpan);
 
     const hintSpan = document.createElement("span");
     if (item.copiedJustNow) {
       hintSpan.className = "copy-feedback-tag";
-      hintSpan.textContent = "· Kopiert ✓";
+      hintSpan.textContent = t("· Copied ✓", "· Kopiert ✓");
     } else {
-      hintSpan.textContent = "· Klick kopiert";
+      hintSpan.textContent = t("· Click to copy", "· Klick kopiert");
     }
     meta.appendChild(hintSpan);
   } else {
     const tag = document.createElement("span");
     tag.className = "meta-tag";
-    tag.textContent = item.isDir ? "ORDNER" : item.ext.slice(0, 6);
+    tag.textContent = item.isDir ? t("FOLDER", "ORDNER") : item.ext.slice(0, 6);
     meta.appendChild(tag);
 
     const sizeLabel = formatBytes(item.sizeBytes);
@@ -218,7 +219,7 @@ function createShelfItemNode(item: ShelfEntry): HTMLElement {
     }
     if (item.isCut) {
       const cutSpan = document.createElement("span");
-      cutSpan.textContent = "· Ausgeschnitten";
+      cutSpan.textContent = t("· Cut", "· Ausgeschnitten");
       meta.appendChild(cutSpan);
     }
   }
@@ -228,7 +229,7 @@ function createShelfItemNode(item: ShelfEntry): HTMLElement {
   const removeBtn = document.createElement("button");
   removeBtn.type = "button";
   removeBtn.className = "shelf-item-remove";
-  removeBtn.title = "Aus Ablage entfernen";
+  removeBtn.title = t("Remove from shelf", "Aus Ablage entfernen");
   removeBtn.innerHTML = ICONS.close;
   removeBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
   removeBtn.addEventListener("click", (e) => {

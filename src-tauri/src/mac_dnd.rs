@@ -86,7 +86,7 @@ pub fn install(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
             class_replaceMethod(cls, sel!(prepareForDragOperation:), prepare_for_drag as *const c_void, bool_types.as_ptr());
             class_replaceMethod(cls, sel!(performDragOperation:), perform_drag as *const c_void, bool_types.as_ptr());
         })
-        .map_err(|e| format!("Webview nicht erreichbar: {e}"))
+        .map_err(|e| crate::tr!(format!("Webview not reachable: {e}"), format!("Webview nicht erreichbar: {e}")))
 }
 
 unsafe fn info_ref<'a>(info: *mut AnyObject) -> &'a ProtocolObject<dyn NSDraggingInfo> {
@@ -274,11 +274,11 @@ fn begin_session(
         return;
     };
     let Some(view) = webview() else {
-        let _ = tx.send(Err("Webview nicht bereit.".to_string()));
+        let _ = tx.send(Err(crate::tr!("Webview not ready.", "Webview nicht bereit.").to_string()));
         return;
     };
     let Some(event) = drag_event(mtm, view) else {
-        let _ = tx.send(Err("Kein Maus-Event für den Drag gefunden.".to_string()));
+        let _ = tx.send(Err(crate::tr!("No mouse event found for the drag.", "Kein Maus-Event für den Drag gefunden.").to_string()));
         return;
     };
 
@@ -319,7 +319,7 @@ fn drag_frame(view: &NSView, index: usize) -> NSRect {
 
 pub fn start_files_drag(paths: Vec<String>, ids: Vec<String>, tx: DragResultSender) {
     let Some(view) = webview() else {
-        let _ = tx.send(Err("Webview nicht bereit.".to_string()));
+        let _ = tx.send(Err(crate::tr!("Webview not ready.", "Webview nicht bereit.").to_string()));
         return;
     };
     let workspace = NSWorkspace::sharedWorkspace();
@@ -339,7 +339,7 @@ pub fn start_files_drag(paths: Vec<String>, ids: Vec<String>, tx: DragResultSend
         })
         .collect();
     if items.is_empty() {
-        let _ = tx.send(Err("Keine der Dateien existiert mehr.".to_string()));
+        let _ = tx.send(Err(crate::tr!("None of the files exist anymore.", "Keine der Dateien existiert mehr.").to_string()));
         return;
     }
     begin_session(items, ids, tx);
@@ -347,11 +347,11 @@ pub fn start_files_drag(paths: Vec<String>, ids: Vec<String>, tx: DragResultSend
 
 pub fn start_text_drag(text: String, id: String, tx: DragResultSender) {
     if text.trim().is_empty() {
-        let _ = tx.send(Err("Leerer Text kann nicht gezogen werden.".to_string()));
+        let _ = tx.send(Err(crate::tr!("Cannot drag empty text.", "Leerer Text kann nicht gezogen werden.").to_string()));
         return;
     }
     let Some(view) = webview() else {
-        let _ = tx.send(Err("Webview nicht bereit.".to_string()));
+        let _ = tx.send(Err(crate::tr!("Webview not ready.", "Webview nicht bereit.").to_string()));
         return;
     };
     let ns_text = NSString::from_str(&text);

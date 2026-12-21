@@ -38,7 +38,7 @@ fn open_clipboard_with_retry(hwnd: HWND) -> Result<(), String> {
 /// (`DROPEFFECT_COPY = 1` for Copy, `DROPEFFECT_MOVE = 2` for real Windows Explorer Cut / Strg+X).
 pub fn set_clipboard_files(hwnd: HWND, paths: &[String], is_cut: bool) -> Result<(), String> {
     if paths.is_empty() {
-        return Err("Keine Dateien zum Kopieren ausgewählt.".to_string());
+        return Err(crate::tr!("No files selected to copy.", "Keine Dateien zum Kopieren ausgewählt.").to_string());
     }
 
     let mut wide_list: Vec<u16> = Vec::new();
@@ -52,7 +52,7 @@ pub fn set_clipboard_files(hwnd: HWND, paths: &[String], is_cut: bool) -> Result
         wide_list.push(0);
     }
     if wide_list.is_empty() {
-        return Err("Die gewählten Dateien existieren nicht mehr.".to_string());
+        return Err(crate::tr!("The selected files no longer exist.", "Die gewählten Dateien existieren nicht mehr.").to_string());
     }
     // Double null terminator for DROPFILES list
     wide_list.push(0);
@@ -63,12 +63,12 @@ pub fn set_clipboard_files(hwnd: HWND, paths: &[String], is_cut: bool) -> Result
 
     unsafe {
         let hglobal_files = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, total_bytes)
-            .map_err(|e| format!("GlobalAlloc Fehler: {e}"))?;
+            .map_err(|e| format!("GlobalAlloc error: {e}"))?;
 
         let ptr = GlobalLock(hglobal_files);
         if ptr.is_null() {
             let _ = GlobalFree(hglobal_files);
-            return Err("GlobalLock fehlgeschlagen.".to_string());
+            return Err("GlobalLock failed.".to_string());
         }
 
         let dropfiles = DROPFILES {
@@ -93,14 +93,14 @@ pub fn set_clipboard_files(hwnd: HWND, paths: &[String], is_cut: bool) -> Result
         let hglobal_effect = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, size_of::<u32>())
             .map_err(|e| {
                 let _ = GlobalFree(hglobal_files);
-                format!("GlobalAlloc DropEffect Fehler: {e}")
+                format!("GlobalAlloc DropEffect error: {e}")
             })?;
 
         let effect_ptr = GlobalLock(hglobal_effect);
         if effect_ptr.is_null() {
             let _ = GlobalFree(hglobal_files);
             let _ = GlobalFree(hglobal_effect);
-            return Err("GlobalLock DropEffect fehlgeschlagen.".to_string());
+            return Err("GlobalLock DropEffect failed.".to_string());
         }
         let effect_val: u32 = if is_cut { 2 } else { 1 };
         *(effect_ptr.cast::<u32>()) = effect_val;
@@ -118,7 +118,7 @@ pub fn set_clipboard_files(hwnd: HWND, paths: &[String], is_cut: bool) -> Result
             let _ = GlobalFree(hglobal_files);
             let _ = GlobalFree(hglobal_effect);
             let _ = CloseClipboard();
-            return Err("SetClipboardData(CF_HDROP) fehlgeschlagen.".to_string());
+            return Err("SetClipboardData(CF_HDROP) failed.".to_string());
         }
 
         let effect_format = RegisterClipboardFormatW(w!("Preferred DropEffect"));
@@ -143,11 +143,11 @@ pub fn set_clipboard_text(hwnd: HWND, text: &str) -> Result<(), String> {
 
     unsafe {
         let hglobal = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, byte_len)
-            .map_err(|e| format!("GlobalAlloc Fehler: {e}"))?;
+            .map_err(|e| format!("GlobalAlloc error: {e}"))?;
         let ptr = GlobalLock(hglobal);
         if ptr.is_null() {
             let _ = GlobalFree(hglobal);
-            return Err("GlobalLock fehlgeschlagen.".to_string());
+            return Err("GlobalLock failed.".to_string());
         }
         copy_nonoverlapping(wide.as_ptr().cast::<u8>(), ptr.cast::<u8>(), byte_len);
         let _ = GlobalUnlock(hglobal);
@@ -160,7 +160,7 @@ pub fn set_clipboard_text(hwnd: HWND, text: &str) -> Result<(), String> {
         if SetClipboardData(CF_UNICODETEXT.0 as u32, HANDLE(hglobal.0)).is_err() {
             let _ = GlobalFree(hglobal);
             let _ = CloseClipboard();
-            return Err("SetClipboardData(CF_UNICODETEXT) fehlgeschlagen.".to_string());
+            return Err("SetClipboardData(CF_UNICODETEXT) failed.".to_string());
         }
         let _ = CloseClipboard();
     }

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -19,22 +19,22 @@
             id="btn-pin"
             class="icon-btn"
             type="button"
-            title="Fenster anpinnen (dauerhaft offen halten)"
-            aria-label="Fenster anpinnen"
+            data-i18n-title="pinTitle"
+            data-i18n-aria="pinAria"
           ></button>
           <button
             id="btn-settings"
             class="icon-btn"
             type="button"
-            title="Einstellungen"
-            aria-label="Einstellungen"
+            data-i18n-title="settings"
+            data-i18n-aria="settings"
           ></button>
           <button
             id="btn-close"
             class="icon-btn icon-btn--close"
             type="button"
-            title="Fenster ausblenden (Esc)"
-            aria-label="Fenster ausblenden"
+            data-i18n-title="closeTitle"
+            data-i18n-aria="closeAria"
           ></button>
         </div>
       </header>
@@ -45,32 +45,32 @@
         <section id="shelf-zone" class="shelf-section" data-drop-zone="shelf">
           <div id="shelf-meta-bar" class="shelf-meta-bar hidden">
             <span id="shelf-count" class="count-badge">0</span>
-            <div id="shelf-drag-all" class="stack-drag-pill hidden" title="Kompletten Dateistapel herausziehen">
+            <div id="shelf-drag-all" class="stack-drag-pill hidden" data-i18n-title="dragAllTitle">
               <span class="stack-drag-icon"></span>
-              <span id="shelf-drag-all-label">Stapel ziehen</span>
+              <span id="shelf-drag-all-label" data-i18n="dragAll"></span>
             </div>
           </div>
 
           <div id="shelf-well" class="shelf-well" data-drop-zone="shelf">
             <div id="shelf-empty" class="shelf-empty" data-drop-zone="shelf">
               <div class="shelf-empty-icon" id="shelf-empty-icon"></div>
-              <span class="shelf-empty-primary">Ablegen oder <kbd>Strg</kbd>+<kbd>V</kbd></span>
+              <span class="shelf-empty-primary" data-i18n-html="shelfEmpty"></span>
             </div>
             <div id="shelf-list" class="shelf-list hidden" data-drop-zone="shelf"></div>
           </div>
 
           <div id="shelf-actions" class="shelf-actions hidden">
-            <button id="btn-shelf-copy" type="button" class="action-pill" title="In Windows-Zwischenablage kopieren (Strg+C)">
+            <button id="btn-shelf-copy" type="button" class="action-pill" data-i18n-title="copyTitle">
               <span class="action-icon" id="icon-copy"></span>
-              <span id="label-copy">Kopieren</span>
+              <span id="label-copy" data-i18n="copy"></span>
             </button>
-            <button id="btn-shelf-cut" type="button" class="action-pill" title="Zum Verschieben ausschneiden (Strg+X)">
+            <button id="btn-shelf-cut" type="button" class="action-pill" data-i18n-title="cutTitle">
               <span class="action-icon" id="icon-cut"></span>
-              <span id="label-cut">Ausschneiden</span>
+              <span id="label-cut" data-i18n="cut"></span>
             </button>
-            <button id="btn-shelf-clear" type="button" class="action-pill action-pill--muted" title="Nur aus der Ablage entfernen (löscht keine Dateien)">
+            <button id="btn-shelf-clear" type="button" class="action-pill action-pill--muted" data-i18n-title="clearTitle">
               <span class="action-icon" id="icon-clear"></span>
-              <span>Leeren</span>
+              <span data-i18n="clear"></span>
             </button>
           </div>
         </section>
@@ -89,22 +89,22 @@
                 id="btn-mode-save-temp"
                 type="button"
                 class="mode-icon-btn mode-icon-btn--save hidden"
-                title="Aktuelle Temp-Kacheln als neuen dauerhaften Modus speichern"
-                aria-label="Als Modus speichern"
+                data-i18n-title="saveTempTitle"
+                data-i18n-aria="saveTempAria"
               ></button>
               <button
                 id="btn-mode-clear"
                 type="button"
                 class="mode-icon-btn mode-icon-btn--clear hidden"
-                title="Alle Kacheln in diesem Modus entfernen"
-                aria-label="Modus leeren"
+                data-i18n-title="clearModeTitle"
+                data-i18n-aria="clearModeAria"
               ></button>
               <span class="mode-bar-sep" aria-hidden="true"></span>
               <button
                 id="btn-mode-apps"
                 type="button"
                 class="mode-pill mode-pill--apps"
-                title="Apps, HTML-Tools & Skripte per Klick starten"
+                data-i18n-title="appsTitle"
               ></button>
             </div>
           </div>
@@ -112,12 +112,12 @@
           <!-- Inline Save-Temp-as-Mode Bar -->
           <div id="save-temp-prompt" class="import-prompt hidden">
             <div class="import-prompt-header">
-              <span class="import-prompt-title">Temp als neuen Modus speichern</span>
-              <button id="save-temp-close" type="button" class="import-prompt-close" aria-label="Abbrechen"></button>
+              <span class="import-prompt-title" data-i18n="saveTempHeading"></span>
+              <button id="save-temp-close" type="button" class="import-prompt-close" data-i18n-aria="cancel"></button>
             </div>
             <div class="field-row">
-              <input id="save-temp-input" type="text" class="text-input" placeholder="Name (z. B. AI, Video-Projekt…)" />
-              <button id="btn-save-temp-confirm" type="button" class="btn-primary-glass">Speichern</button>
+              <input id="save-temp-input" type="text" class="text-input" data-i18n-placeholder="saveTempPlaceholder" />
+              <button id="btn-save-temp-confirm" type="button" class="btn-primary-glass" data-i18n="save"></button>
             </div>
           </div>
 
@@ -125,28 +125,28 @@
           <div id="folder-import-prompt" class="import-prompt hidden">
             <div class="import-prompt-header">
               <span id="import-prompt-title" class="import-prompt-title"></span>
-              <button id="import-prompt-close" type="button" class="import-prompt-close" aria-label="Abbrechen"></button>
+              <button id="import-prompt-close" type="button" class="import-prompt-close" data-i18n-aria="cancel"></button>
             </div>
             <div class="import-prompt-actions">
-              <button id="btn-import-single" type="button" class="action-pill">Als Kachel</button>
-              <button id="btn-import-subfolders" type="button" class="action-pill action-pill--accent">Alle Unterordner laden</button>
+              <button id="btn-import-single" type="button" class="action-pill" data-i18n="importSingle"></button>
+              <button id="btn-import-subfolders" type="button" class="action-pill action-pill--accent" data-i18n="importSubfolders"></button>
             </div>
           </div>
 
           <!-- Inline New-Folder-From-File-Drop Prompt -->
           <div id="new-folder-drop-prompt" class="import-prompt hidden">
             <div class="import-prompt-header">
-              <span id="new-folder-prompt-title" class="import-prompt-title">Neuen Ordner erstellen</span>
-              <button id="new-folder-prompt-close" type="button" class="import-prompt-close" aria-label="Abbrechen"></button>
+              <span id="new-folder-prompt-title" class="import-prompt-title" data-i18n="newFolderHeading"></span>
+              <button id="new-folder-prompt-close" type="button" class="import-prompt-close" data-i18n-aria="cancel"></button>
             </div>
             <div class="field-row">
-              <input id="new-folder-name-input" type="text" class="text-input" placeholder="Ordnername…" />
-              <button id="btn-new-folder-move" type="button" class="btn-primary-glass" title="Ordner erstellen & verschieben (Enter)">Verschieben</button>
-              <button id="btn-new-folder-copy" type="button" class="btn-secondary-glass" style="height:28px;" title="Ordner erstellen & kopieren">Kopieren</button>
+              <input id="new-folder-name-input" type="text" class="text-input" data-i18n-placeholder="newFolderPlaceholder" />
+              <button id="btn-new-folder-move" type="button" class="btn-primary-glass" data-i18n-title="newFolderMoveTitle" data-i18n="move"></button>
+              <button id="btn-new-folder-copy" type="button" class="btn-secondary-glass" style="height:28px;" data-i18n-title="newFolderCopyTitle" data-i18n="copy"></button>
             </div>
             <div class="new-folder-base-row">
               <span id="new-folder-base-path" class="new-folder-base-path"></span>
-              <button id="btn-new-folder-change-base" type="button" class="mode-clear-btn">Ändern…</button>
+              <button id="btn-new-folder-change-base" type="button" class="mode-clear-btn" data-i18n="change"></button>
             </div>
             <div id="new-folder-base-chips" class="new-folder-base-chips hidden"></div>
           </div>
@@ -165,7 +165,7 @@
             <span id="toast-icon" class="toast-icon"></span>
             <span id="toast-message" class="toast-message"></span>
           </div>
-          <button id="btn-toast-undo" type="button" class="toast-undo-btn hidden">Rückgängig</button>
+          <button id="btn-toast-undo" type="button" class="toast-undo-btn hidden" data-i18n="undo"></button>
           <div class="toast-progress-track">
             <div id="toast-progress-bar" class="toast-progress-bar"></div>
           </div>

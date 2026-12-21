@@ -118,7 +118,7 @@ pub fn launch_path(path: &std::path::Path) -> Result<(), String> {
         .arg(path)
         .spawn()
         .map(|_| ())
-        .map_err(|e| format!("Konnte »{}« nicht starten: {e}", path.display()))
+        .map_err(|e| crate::tr!(format!("Could not launch “{}”: {e}", path.display()), format!("Konnte »{}« nicht starten: {e}", path.display())))
 }
 
 /// Reveals a file in Finder, or opens a folder.
@@ -133,5 +133,5 @@ pub fn open_in_file_manager(path: &std::path::Path) -> Result<(), String> {
     cmd.arg(path)
         .spawn()
         .map(|_| ())
-        .map_err(|e| format!("Finder konnte nicht geöffnet werden: {e}"))
+        .map_err(|e| crate::tr!(format!("Could not open Finder: {e}"), format!("Finder konnte nicht geöffnet werden: {e}")))
 }

@@ -21,6 +21,8 @@ export interface GlobalSettings {
   explorerOnlyShake: boolean;
   autostart: boolean;
   gridColumns: number;
+  /** UI language: "en" (default) or "de". */
+  language: "en" | "de";
 }
 
 export type ModeKind = "folders" | "apps";

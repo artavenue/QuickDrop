@@ -7,6 +7,7 @@ import {
 } from "../folder-suggest";
 import { getBuiltInTileIcon, ICONS } from "../icons";
 import { store } from "../state";
+import { t } from "../i18n";
 import { BootstrapPayload, DropExecutionResult, TileAction, TileConfig } from "../types";
 import { toast } from "./toast";
 
@@ -83,7 +84,7 @@ export function initTileGridComponent(onAppLaunched?: () => void): void {
       const picked = await open({
         directory: true,
         multiple: false,
-        title: "Oberordner für neuen Ordner wählen",
+        title: t("Choose parent folder for the new folder", "Oberordner für neuen Ordner wählen"),
         defaultPath: pendingNewFolderDrop.baseDir || undefined,
       });
       if (typeof picked === "string" && picked.trim()) {
@@ -127,7 +128,7 @@ export function initTileGridComponent(onAppLaunched?: () => void): void {
         });
         if (subdirs.length === 0) {
           toast.show({
-            message: "Keine Unterordner gefunden – Ordner selbst hinzugefügt.",
+            message: t("No subfolders found – added the folder itself.", "Keine Unterordner gefunden – Ordner selbst hinzugefügt."),
             durationMs: 2400,
           });
           await addFoldersToActiveMode([dir]);
@@ -205,7 +206,7 @@ export async function addAppFilesToAppsMode(
 
   if (added === 0) {
     toast.show({
-      message: "Diese Datei ist bereits unter Apps angelegt.",
+      message: t("This file is already in Apps.", "Diese Datei ist bereits unter Apps angelegt."),
       durationMs: 2000,
     });
     return;
@@ -220,8 +221,8 @@ export async function addAppFilesToAppsMode(
     toast.show({
       message:
         added === 1
-          ? "1 App-Starter hinzugefügt"
-          : `${added} App-Starter hinzugefügt`,
+          ? t("Added 1 app launcher", "1 App-Starter hinzugefügt")
+          : t(`Added ${added} app launchers`, `${added} App-Starter hinzugefügt`),
       durationMs: 1900,
     });
   } catch (err) {
@@ -233,7 +234,7 @@ export function showSingleFolderImportPrompt(folderPath: string): void {
   pendingSingleFolderPath = folderPath;
   const leaf = folderPath.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || folderPath;
   const titleEl = document.getElementById("import-prompt-title")!;
-  titleEl.textContent = `»${leaf}« importieren`;
+  titleEl.textContent = t(`Import “${leaf}”`, `»${leaf}« importieren`);
   const promptEl = document.getElementById("folder-import-prompt")!;
   promptEl.classList.remove("hidden");
 }
@@ -296,10 +297,10 @@ export function openNewFolderDropPrompt(
 
   const titleEl = document.getElementById("new-folder-prompt-title")!;
   if (files.length === 1) {
-    const fname = files[0].replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "Datei";
-    titleEl.textContent = `Neuen Ordner für »${fname}«`;
+    const fname = files[0].replace(/[\\/]+$/, "").split(/[\\/]/).pop() || t("file", "Datei");
+    titleEl.textContent = t(`New folder for “${fname}”`, `Neuen Ordner für »${fname}«`);
   } else {
-    titleEl.textContent = `Neuen Ordner für ${files.length} Dateien`;
+    titleEl.textContent = t(`New folder for ${files.length} files`, `Neuen Ordner für ${files.length} Dateien`);
   }
 
   const inp = document.getElementById("new-folder-name-input") as HTMLInputElement;
@@ -361,8 +362,8 @@ function renderNewFolderBaseSelector(): void {
   const chipsEl = document.getElementById("new-folder-base-chips")!;
 
   pathEl.textContent = pendingNewFolderDrop.baseDir
-    ? `in ${formatShortPath(pendingNewFolderDrop.baseDir)}`
-    : "Kein Zielordner gewählt";
+    ? t(`in ${formatShortPath(pendingNewFolderDrop.baseDir)}`, `in ${formatShortPath(pendingNewFolderDrop.baseDir)}`)
+    : t("No target folder chosen", "Kein Zielordner gewählt");
   pathEl.title = pendingNewFolderDrop.baseDir;
 
   const candidates = pendingNewFolderDrop.candidateBaseDirs;
@@ -403,7 +404,7 @@ async function commitNewFolderDrop(action: TileAction): Promise<void> {
 
   if (!safeName) {
     toast.show({
-      message: "Bitte einen gültigen Ordnernamen eingeben.",
+      message: t("Please enter a valid folder name.", "Bitte einen gültigen Ordnernamen eingeben."),
       isError: true,
       durationMs: 2200,
     });
@@ -413,7 +414,7 @@ async function commitNewFolderDrop(action: TileAction): Promise<void> {
 
   if (!state.baseDir) {
     toast.show({
-      message: "Bitte zuerst über „Ändern…“ einen Oberordner wählen.",
+      message: t("Please choose a parent folder via “Change…” first.", "Bitte zuerst über „Ändern…“ einen Oberordner wählen."),
       isError: true,
       durationMs: 2400,
     });
@@ -467,7 +468,7 @@ async function commitSaveTempAsMode(): Promise<void> {
   const name = inp.value.trim();
   if (!name) {
     toast.show({
-      message: "Bitte einen Namen für den Modus eingeben.",
+      message: t("Please enter a name for the mode.", "Bitte einen Namen für den Modus eingeben."),
       isError: true,
       durationMs: 2000,
     });
@@ -508,7 +509,7 @@ async function commitSaveTempAsMode(): Promise<void> {
     store.config = payload.config;
     store.notify();
     toast.show({
-      message: `Modus »${name}« gespeichert`,
+      message: t(`Saved mode “${name}”`, `Modus »${name}« gespeichert`),
       durationMs: 2200,
     });
   } catch (err) {
@@ -544,7 +545,7 @@ export async function addFoldersToActiveMode(
 
   if (added === 0) {
     toast.show({
-      message: "Ordner ist in diesem Modus bereits vorhanden.",
+      message: t("This folder is already in this mode.", "Ordner ist in diesem Modus bereits vorhanden."),
       durationMs: 2000,
     });
     return;
@@ -559,8 +560,8 @@ export async function addFoldersToActiveMode(
     toast.show({
       message:
         added === 1
-          ? `1 Kachel in »${mode.name}« angelegt`
-          : `${added} Kacheln in »${mode.name}« geladen`,
+          ? t(`Added 1 tile to “${mode.name}”`, `1 Kachel in »${mode.name}« angelegt`)
+          : t(`Loaded ${added} tiles into “${mode.name}”`, `${added} Kacheln in »${mode.name}« geladen`),
       durationMs: 2000,
     });
   } catch (err) {
@@ -585,7 +586,7 @@ async function clearActiveModeTiles(): Promise<void> {
     store.config = payload.config;
     store.notify();
     toast.show({
-      message: `Modus »${mode.name}« geleert`,
+      message: t(`Cleared mode “${mode.name}”`, `Modus »${mode.name}« geleert`),
       durationMs: 1800,
     });
   } catch (err) {
@@ -619,7 +620,7 @@ export function renderModeBar(): void {
     btn.type = "button";
     btn.className = `mode-pill${mode.id === activeMode?.id ? " is-active" : ""}`;
     btn.dataset.modeId = mode.id;
-    btn.title = `Modus »${mode.name}« (Taste ${idx + 1})`;
+    btn.title = t(`Mode “${mode.name}” (key ${idx + 1})`, `Modus »${mode.name}« (Taste ${idx + 1})`);
     btn.innerHTML = `<span class="mode-pill-num">${idx + 1}</span><span>${escapeHtml(mode.name)}</span>`;
     btn.addEventListener("click", () => void switchModeById(mode.id));
     pillsEl.appendChild(btn);
@@ -687,16 +688,16 @@ export function renderTileGrid(): void {
       dropEmpty.dataset.dropZone = "import-apps";
       dropEmpty.innerHTML = `
         <div class="import-empty-icon">${ICONS.rocket}</div>
-        <div class="import-empty-title">Apps, HTML oder Skripte hierher ziehen</div>
-        <div class="import-empty-sub">${isMac ? ".app, .html, .sh, .command" : ".exe, .html, .bat, .lnk"} – ein Klick startet die Datei direkt</div>
+        <div class="import-empty-title">${t("Drag apps, HTML files or scripts here", "Apps, HTML oder Skripte hierher ziehen")}</div>
+        <div class="import-empty-sub">${isMac ? ".app, .html, .sh, .command" : ".exe, .html, .bat, .lnk"} – ${t("one click launches the file", "ein Klick startet die Datei direkt")}</div>
       `;
       dropEmpty.addEventListener("click", () => void openFilePickerToImportApps());
     } else {
       dropEmpty.dataset.dropZone = "import-folders";
       dropEmpty.innerHTML = `
         <div class="import-empty-icon">${ICONS.folder}</div>
-        <div class="import-empty-title">Ordner hierher ziehen</div>
-        <div class="import-empty-sub">Einzelner Ordner (inkl. Unterordner-Wahl) oder mehrere Ordner gleichzeitig</div>
+        <div class="import-empty-title">${t("Drag folders here", "Ordner hierher ziehen")}</div>
+        <div class="import-empty-sub">${t("A single folder (with subfolder option) or several folders at once", "Einzelner Ordner (inkl. Unterordner-Wahl) oder mehrere Ordner gleichzeitig")}</div>
       `;
       dropEmpty.addEventListener("click", () => void openFolderPickerToImport());
     }
@@ -714,8 +715,8 @@ export function renderTileGrid(): void {
   addDropTile.className = "sorter-tile-add";
   addDropTile.dataset.dropZone = isAppsMode ? "import-apps" : "import-folders";
   addDropTile.title = isAppsMode
-    ? "App, HTML oder Skript hierher ziehen oder klicken"
-    : "Ordner oder Datei hierher ziehen (oder klicken)";
+    ? t("Drag an app, HTML file or script here, or click", "App, HTML oder Skript hierher ziehen oder klicken")
+    : t("Drag a folder or file here (or click)", "Ordner oder Datei hierher ziehen (oder klicken)");
   addDropTile.innerHTML = `<span class="tile-add-icon">${ICONS.plus}</span>`;
   addDropTile.addEventListener("click", () =>
     void (isAppsMode ? openFilePickerToImportApps() : openFolderPickerToImport())
@@ -727,7 +728,7 @@ async function openFilePickerToImportApps(): Promise<void> {
   const picked = await open({
     directory: false,
     multiple: true,
-    title: "Apps, HTML-Tools oder Skripte auswählen",
+    title: t("Choose apps, HTML tools or scripts", "Apps, HTML-Tools oder Skripte auswählen"),
   });
   if (!picked) return;
   const list = Array.isArray(picked) ? picked : [picked];
@@ -738,7 +739,7 @@ async function openFolderPickerToImport(): Promise<void> {
   const picked = await open({
     directory: true,
     multiple: true,
-    title: "Ordner als Kachel(n) hinzufügen",
+    title: t("Add folders as tiles", "Ordner als Kachel(n) hinzufügen"),
   });
   if (!picked) return;
   const list = Array.isArray(picked) ? picked : [picked];
@@ -761,16 +762,16 @@ function createTileNode(
   card.style.setProperty("--tile-accent", tile.accent || "#60a5fa");
 
   if (isAppsMode) {
-    card.title = `${tile.name}\n${tile.targetPath}\nKlick startet · Rechtsklick zeigt Datei im ${fileManagerName}`;
+    card.title = `${tile.name}\n${tile.targetPath}\n${t(`Click launches · right-click shows the file in ${fileManagerName}`, `Klick startet · Rechtsklick zeigt Datei im ${fileManagerName}`)}`;
   } else {
     const metaHints = [
-      tile.action === "copy" ? "Kopieren" : "Verschieben",
+      tile.action === "copy" ? t("Copy", "Kopieren") : t("Move", "Verschieben"),
       tile.dateSubfolder ? "YYYY-MM" : null,
       `Text: .${tile.textFormat}`,
     ]
       .filter(Boolean)
       .join(" · ");
-    card.title = `${tile.name}\n${tile.targetPath}\n${metaHints}\n(Rechtsklick öffnet Ordner)`;
+    card.title = `${tile.name}\n${tile.targetPath}\n${metaHints}\n${t("(right-click opens folder)", "(Rechtsklick öffnet Ordner)")}`;
   }
 
   const iconWrap = document.createElement("div");
@@ -809,8 +810,8 @@ function createTileNode(
     // Dynamic Copy / Move split overlay ONLY on folder tiles
     const splitOverlay = document.createElement("div");
     splitOverlay.className = "tile-split-overlay";
-    const copyLabel = isCompact ? "Kopie" : "Kopieren";
-    const moveLabel = isCompact ? "Move" : "Verschieben";
+    const copyLabel = isCompact ? t("Copy", "Kopie") : t("Copy", "Kopieren");
+    const moveLabel = isCompact ? t("Move", "Move") : t("Move", "Verschieben");
     splitOverlay.innerHTML = `
       <div class="tile-split-half tile-split-half--copy" data-split-side="copy">
         <span class="tile-split-icon">${ICONS.copy}</span>

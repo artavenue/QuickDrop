@@ -1,3 +1,5 @@
+#[macro_use]
+mod i18n;
 mod config;
 mod platform;
 mod sorter;
@@ -95,6 +97,13 @@ fn save_app_config(
 ) -> Result<BootstrapPayload, String> {
     new_config.normalize_and_migrate();
 
+    let language_changed = new_config.settings.language
+        != state.config.lock().map(|c| c.settings.language.clone()).unwrap_or_default();
+    i18n::set_language(&new_config.settings.language);
+    if language_changed {
+        refresh_tray_language(&app);
+    }
+
     save_config(&app, &new_config)?;
 
     // Update live mouse-shake parameters immediately
@@ -163,11 +172,11 @@ async fn start_shelf_files_drag(
     app.run_on_main_thread(move || {
         platform::start_files_drag(paths, shelf_item_ids, tx);
     })
-    .map_err(|e| format!("STA-Dispatch fehlgeschlagen: {e}"))?;
+    .map_err(|e| crate::tr!(format!("Dispatch to UI thread failed: {e}"), format!("STA-Dispatch fehlgeschlagen: {e}")))?;
 
     tauri::async_runtime::spawn_blocking(move || {
         rx.recv()
-            .unwrap_or_else(|_| Err("Drag-Operation unerwartet beendet.".to_string()))
+            .unwrap_or_else(|_| Err(crate::tr!("Drag ended unexpectedly.", "Drag-Operation unerwartet beendet.").to_string()))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -183,11 +192,11 @@ async fn start_shelf_text_drag(
     app.run_on_main_thread(move || {
         platform::start_text_drag(text, shelf_item_id, tx);
     })
-    .map_err(|e| format!("STA-Dispatch fehlgeschlagen: {e}"))?;
+    .map_err(|e| crate::tr!(format!("Dispatch to UI thread failed: {e}"), format!("STA-Dispatch fehlgeschlagen: {e}")))?;
 
     tauri::async_runtime::spawn_blocking(move || {
         rx.recv()
-            .unwrap_or_else(|_| Err("Text-Drag unerwartet beendet.".to_string()))
+            .unwrap_or_else(|_| Err(crate::tr!("Text drag ended unexpectedly.", "Text-Drag unerwartet beendet.").to_string()))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -201,7 +210,7 @@ fn clipboard_copy_or_cut_files(
 ) -> Result<(), String> {
     let win = app
         .get_webview_window("main")
-        .ok_or_else(|| "Hauptfenster nicht gefunden.".to_string())?;
+        .ok_or_else(|| crate::tr!("Main window not found.", "Hauptfenster nicht gefunden.").to_string())?;
     platform::clipboard_set_files(&win, &paths, is_cut)
 }
 
@@ -209,7 +218,7 @@ fn clipboard_copy_or_cut_files(
 fn clipboard_copy_text(app: AppHandle, text: String) -> Result<(), String> {
     let win = app
         .get_webview_window("main")
-        .ok_or_else(|| "Hauptfenster nicht gefunden.".to_string())?;
+        .ok_or_else(|| crate::tr!("Main window not found.", "Hauptfenster nicht gefunden.").to_string())?;
     platform::clipboard_set_text(&win, &text)
 }
 
@@ -217,7 +226,7 @@ fn clipboard_copy_text(app: AppHandle, text: String) -> Result<(), String> {
 fn clipboard_read(app: AppHandle) -> Result<ClipboardContent, String> {
     let win = app
         .get_webview_window("main")
-        .ok_or_else(|| "Hauptfenster nicht gefunden.".to_string())?;
+        .ok_or_else(|| crate::tr!("Main window not found.", "Hauptfenster nicht gefunden.").to_string())?;
     platform::clipboard_read(&win)
 }
 
@@ -233,7 +242,7 @@ fn drop_onto_tile(
         let cfg = state.config.lock().map_err(|e| e.to_string())?;
         cfg.find_tile(&tile_id)
             .cloned()
-            .ok_or_else(|| "Kachel nicht gefunden.".to_string())?
+            .ok_or_else(|| crate::tr!("Tile not found.", "Kachel nicht gefunden.").to_string())?
     };
 
     sorter::execute_tile_drop(
@@ -261,12 +270,12 @@ fn import_tile_image(app: AppHandle, source_path: String) -> Result<String, Stri
 fn list_subdirectories(dir_path: String) -> Result<Vec<String>, String> {
     let root = std::path::PathBuf::from(dir_path.trim());
     if !root.is_dir() {
-        return Err("Der angegebene Pfad ist kein gültiger Ordner.".to_string());
+        return Err(crate::tr!("The given path is not a valid folder.", "Der angegebene Pfad ist kein gültiger Ordner.").to_string());
     }
 
     let mut subdirs: Vec<(String, String)> = Vec::new();
     let entries = std::fs::read_dir(&root)
-        .map_err(|e| format!("Ordner konnte nicht gelesen werden: {e}"))?;
+        .map_err(|e| crate::tr!(format!("Could not read folder: {e}"), format!("Ordner konnte nicht gelesen werden: {e}")))?;
 
     for entry in entries.flatten() {
         let path = entry.path();
@@ -293,12 +302,15 @@ fn launch_app_tile(state: State<'_, AppState>, tile_id: String) -> Result<(), St
         let cfg = state.config.lock().map_err(|e| e.to_string())?;
         cfg.find_tile(&tile_id)
             .map(|t| t.target_path.clone())
-            .ok_or_else(|| "App-Kachel nicht gefunden.".to_string())?
+            .ok_or_else(|| crate::tr!("App tile not found.", "App-Kachel nicht gefunden.").to_string())?
     };
 
     let path = std::path::PathBuf::from(target_path.trim());
     if !path.exists() {
-        return Err(format!("Datei nicht gefunden: {}", path.display()));
+        return Err(crate::tr!(
+            format!("File not found: {}", path.display()),
+            format!("Datei nicht gefunden: {}", path.display())
+        ));
     }
 
     #[cfg(target_os = "macos")]
@@ -339,10 +351,10 @@ fn launch_app_tile(state: State<'_, AppState>, tile_id: String) -> Result<(), St
 
     // ShellExecuteW returns an HINSTANCE > 32 on success
     if (res.0 as isize) <= 32 {
-        return Err(format!(
-            "Konnte »{}« nicht starten (Fehlercode {}).",
-            path.display(),
-            res.0 as isize
+        let code = res.0 as isize;
+        return Err(crate::tr!(
+            format!("Could not launch “{}” (error code {}).", path.display(), code),
+            format!("Konnte »{}« nicht starten (Fehlercode {}).", path.display(), code)
         ));
     }
 
@@ -356,7 +368,7 @@ fn open_tile_folder(state: State<'_, AppState>, tile_id: String) -> Result<(), S
         let cfg = state.config.lock().map_err(|e| e.to_string())?;
         cfg.find_tile(&tile_id)
             .map(|t| t.target_path.clone())
-            .ok_or_else(|| "Kachel nicht gefunden.".to_string())?
+            .ok_or_else(|| crate::tr!("Tile not found.", "Kachel nicht gefunden.").to_string())?
     };
     let path = std::path::PathBuf::from(&target_path);
 
@@ -372,14 +384,14 @@ fn open_tile_folder(state: State<'_, AppState>, tile_id: String) -> Result<(), S
         Command::new("explorer.exe")
             .arg(format!("/select,{}", path.display()))
             .spawn()
-            .map_err(|e| format!("Explorer konnte nicht geöffnet werden: {e}"))?;
+            .map_err(|e| crate::tr!(format!("Could not open Explorer: {e}"), format!("Explorer konnte nicht geöffnet werden: {e}")))?;
         return Ok(());
     }
     let _ = std::fs::create_dir_all(&path);
     Command::new("explorer.exe")
         .arg(&path)
         .spawn()
-        .map_err(|e| format!("Explorer konnte nicht geöffnet werden: {e}"))?;
+        .map_err(|e| crate::tr!(format!("Could not open Explorer: {e}"), format!("Explorer konnte nicht geöffnet werden: {e}")))?;
     Ok(())
     }
 }
@@ -422,20 +434,58 @@ fn register_hotkey_with_fallback(app: &AppHandle, desired: &str) -> String {
     desired.to_string()
 }
 
+struct TrayItems {
+    open: MenuItem<tauri::Wry>,
+    settings: MenuItem<tauri::Wry>,
+    shake: CheckMenuItem<tauri::Wry>,
+    quit: MenuItem<tauri::Wry>,
+}
+
+fn tray_label(id: &str) -> &'static str {
+    match id {
+        "open" => tr!("Open QuickDrop", "QuickDrop öffnen"),
+        "settings" => tr!("Settings…", "Einstellungen…"),
+        "toggle_shake" => tr!("Mouse shake enabled", "Mouse-Shake aktiv"),
+        _ => tr!("Quit", "Beenden"),
+    }
+}
+
+/// Re-applies tray menu labels and tooltip after the UI language changed.
+fn refresh_tray_language(app: &AppHandle) {
+    if let Some(items) = app.try_state::<TrayItems>() {
+        let _ = items.open.set_text(tray_label("open"));
+        let _ = items.settings.set_text(tray_label("settings"));
+        let _ = items.shake.set_text(tray_label("toggle_shake"));
+        let _ = items.quit.set_text(tray_label("quit"));
+    }
+    if let Some(tray) = app.tray_by_id("quickdrop-tray") {
+        let _ = tray.set_tooltip(Some(tr!(
+            "QuickDrop v1.1 – Shelf & Quick Sorter",
+            "QuickDrop v1.1 – Ablage & Quick-Sorter"
+        )));
+    }
+}
+
 fn setup_system_tray(app: &AppHandle, initial_shake_enabled: bool) -> tauri::Result<()> {
-    let open_item = MenuItem::with_id(app, "open", "QuickDrop öffnen", true, None::<&str>)?;
+    let open_item = MenuItem::with_id(app, "open", tray_label("open"), true, None::<&str>)?;
     let settings_item =
-        MenuItem::with_id(app, "settings", "Einstellungen…", true, None::<&str>)?;
+        MenuItem::with_id(app, "settings", tray_label("settings"), true, None::<&str>)?;
     let shake_toggle = CheckMenuItem::with_id(
         app,
         "toggle_shake",
-        "Mouse-Shake aktiv",
+        tray_label("toggle_shake"),
         true,
         initial_shake_enabled,
         None::<&str>,
     )?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let quit_item = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", tray_label("quit"), true, None::<&str>)?;
+    app.manage(TrayItems {
+        open: open_item.clone(),
+        settings: settings_item.clone(),
+        shake: shake_toggle.clone(),
+        quit: quit_item.clone(),
+    });
 
     let menu = Menu::with_items(
         app,
@@ -445,7 +495,7 @@ fn setup_system_tray(app: &AppHandle, initial_shake_enabled: bool) -> tauri::Res
     let shake_toggle_clone = shake_toggle.clone();
 
     let mut builder = TrayIconBuilder::with_id("quickdrop-tray")
-        .tooltip("QuickDrop v1.1 – Ablage & Quick-Sorter")
+        .tooltip(crate::tr!("QuickDrop v1.1 – Shelf & Quick Sorter", "QuickDrop v1.1 – Ablage & Quick-Sorter"))
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(move |app_handle, event| match event.id.as_ref() {
@@ -521,6 +571,7 @@ pub fn run() {
 
             let handle = app.handle().clone();
             let initial_cfg = load_or_init_config(&handle);
+            i18n::set_language(&initial_cfg.settings.language);
 
             let shake_params: SharedShakeParams = Arc::new(Mutex::new(ShakeDetectorParams {
                 enabled: initial_cfg.settings.shake_enabled,
@@ -544,7 +595,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 platform::apply_glass_effects(&window);
                 if let Err(err) = platform::install_drop_target(&handle, &window) {
-                    eprintln!("Warnung: Drop-Target Fehler: {err}");
+                    eprintln!("Warning: drop target error: {err}");
                 }
 
                 // Intercept window close (Alt+F4) so QuickDrop hides back into the system tray instead of exiting
@@ -581,5 +632,5 @@ pub fn run() {
             list_subdirectories,
         ])
         .run(tauri::generate_context!())
-        .expect("Fehler beim Starten von QuickDrop");
+        .expect("Error while starting QuickDrop");
 }

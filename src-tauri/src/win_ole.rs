@@ -505,7 +505,7 @@ pub fn start_native_files_drag_on_sta(
         .collect();
 
     if valid_paths.is_empty() {
-        return Err("Keine gültigen Dateipfade zum Ziehen vorhanden.".to_string());
+        return Err(crate::tr!("No valid file paths to drag.", "Keine gültigen Dateipfade zum Ziehen vorhanden.").to_string());
     }
 
     unsafe {
@@ -523,7 +523,7 @@ pub fn start_native_files_drag_on_sta(
         }
 
         if pidls.is_empty() {
-            return Err("Shell-Elemente konnten nicht für Drag-Out vorbereitet werden.".to_string());
+            return Err(crate::tr!("Could not prepare shell items for dragging.", "Shell-Elemente konnten nicht für Drag-Out vorbereitet werden.").to_string());
         }
 
         let pidl_const: Vec<*const ITEMIDLIST> =
@@ -537,7 +537,7 @@ pub fn start_native_files_drag_on_sta(
         }
 
         let data_obj =
-            data_obj_res.map_err(|e| format!("SHCreateDataObject fehlgeschlagen: {e}"))?;
+            data_obj_res.map_err(|e| format!("SHCreateDataObject failed: {e}"))?;
         let drop_source: IDropSource = QuickDropSource.into();
         let mut effect = DROPEFFECT_NONE;
 
@@ -702,7 +702,7 @@ pub fn start_native_text_drag_on_sta(
     shelf_item_id: String,
 ) -> Result<String, String> {
     if text.trim().is_empty() {
-        return Err("Leerer Text kann nicht gezogen werden.".to_string());
+        return Err(crate::tr!("Cannot drag empty text.", "Leerer Text kann nicht gezogen werden.").to_string());
     }
 
     unsafe {

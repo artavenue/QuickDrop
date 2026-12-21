@@ -1,3 +1,4 @@
+import { applyStaticTexts, setLang } from "./i18n";
 import { AppConfig, InspectedFileItem, ShelfEntry, TileMode } from "./types";
 
 type Listener = () => void;
@@ -17,6 +18,10 @@ class QuickDropStore {
   }
 
   notify(): void {
+    // Keep the UI language in sync with the config before any component re-renders
+    if (setLang(this.config?.settings.language)) {
+      applyStaticTexts();
+    }
     for (const fn of this.listeners) {
       fn();
     }

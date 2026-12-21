@@ -16,10 +16,17 @@ Full-quality video: [QuickDrop-Demo.mp4](https://github.com/artavenue/QuickDrop/
 - **Undo:** `⌘Z` / `Ctrl+Z` fully reverts the last drop, including folders it created.
 - **Apps tab:** launch apps, HTML tools and scripts with one click.
 - Lives in the menu bar / system tray, copy & paste with the system clipboard, starts at login if you want.
+- **English or German UI:** switch the language in Settings → General (English is the default).
 
 ## Download
 
-See [Releases](https://github.com/artavenue/QuickDrop/releases). The macOS build (Apple Silicon) is not notarized: on first launch, allow it under **System Settings → Privacy & Security → Open Anyway**.
+See [Releases](https://github.com/artavenue/QuickDrop/releases).
+
+**macOS (Apple Silicon):** open the `.dmg` and drag QuickDrop into Applications. The build is not notarized, so on first launch allow it under **System Settings → Privacy & Security → Open Anyway**. If macOS still says the app is "damaged", remove the download quarantine flag once in Terminal:
+
+```bash
+xattr -cr /Applications/QuickDrop.app
+```
 
 ## Build from source
 

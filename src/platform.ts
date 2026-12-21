@@ -18,6 +18,4 @@ export function isAppBundle(path: string): boolean {
   return isMac && /\.app[\\/]*$/i.test(path);
 }
 
-/** Primary shortcut modifier label: ⌘ on macOS, Strg on Windows. */
-export const modKey = isMac ? "⌘" : "Strg";
 export const fileManagerName = isMac ? "Finder" : "Explorer";

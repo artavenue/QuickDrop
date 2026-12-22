@@ -4,7 +4,7 @@ A tiny floating shelf for files and text, plus a quick-sorter that files things 
 
 ![QuickDrop demo](docs/demo.gif)
 
-Full-quality video: [QuickDrop-Demo.mp4](https://github.com/artavenue/QuickDrop/releases/download/v1.3.0/QuickDrop-Demo.mp4)
+Full-quality video: [QuickDrop-Demo.mp4](docs/QuickDrop-Demo.mp4)
 
 ![QuickDrop in dark and light mode](docs/screenshot.png)
 

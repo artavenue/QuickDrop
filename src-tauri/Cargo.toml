@@ -1,6 +1,6 @@
 [package]
 name = "quickdrop"
-version = "1.2.1"
+version = "1.3.0"
 description = "Ultra-fast floating file & text shelf and quick-sorter for Windows 11 and macOS"
 authors = ["QuickDrop"]
 edition = "2021"

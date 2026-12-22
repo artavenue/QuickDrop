@@ -1,50 +1,82 @@
 :root {
-  /* Typography – crisp modern geometric / variable system stack */
-  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable Display", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --font-mono: "Cascadia Code", "JetBrains Mono", "Consolas", monospace;
+  --font-sans: "Inter Variable", "Segoe UI Variable Text", system-ui, sans-serif;
 
-  /* Translucent Glass Layers (designed over Win11 DWM Transient Desktop Acrylic) */
-  --bg-shell: rgba(15, 18, 26, 0.74);
-  --bg-shell-sheen: radial-gradient(130% 65% at 50% -10%, rgba(120, 170, 255, 0.12), rgba(255, 255, 255, 0) 68%);
-  --bg-well: rgba(8, 10, 16, 0.44);
-  --bg-well-hover: rgba(56, 139, 255, 0.10);
-  --bg-card: rgba(255, 255, 255, 0.055);
-  --bg-card-hover: rgba(255, 255, 255, 0.092);
-  --bg-card-active: rgba(255, 255, 255, 0.12);
-  --bg-tile: rgba(255, 255, 255, 0.048);
-  --bg-tile-hover: rgba(255, 255, 255, 0.088);
-  --bg-toast: rgba(20, 24, 35, 0.92);
-
-  /* Specular Hairline Borders */
-  --border-outer: rgba(255, 255, 255, 0.11);
-  --border-subtle: rgba(255, 255, 255, 0.075);
-  --border-card: rgba(255, 255, 255, 0.095);
-  --border-active: rgba(108, 180, 255, 0.55);
-
-  /* Text Hierarchy */
-  --text-primary: rgba(246, 248, 255, 0.96);
-  --text-secondary: rgba(200, 210, 232, 0.70);
-  --text-muted: rgba(164, 176, 202, 0.48);
-
-  /* Accents */
-  --accent-primary: #63b3ff;
-  --accent-glow: rgba(99, 179, 255, 0.26);
-  --accent-snippet: #34d399;
-  --accent-success: #34d399;
-  --accent-warning: #fbbf24;
-  --accent-danger: #f87171;
-
-  /* Radii – window radius matches Win11 native DWMWCP_ROUND (8px) cleanly */
+  /* Windows rounds the window itself (8 px), so the page must match it */
   --radius-window: 8px;
-  --radius-well: 13px;
-  --radius-tile: 13px;
-  --radius-card: 10px;
-  --radius-pill: 999px;
+  --radius-panel: 12px;
+  --radius-control: 8px;
 
-  /* Spring & Fluid Curves */
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-pop: cubic-bezier(0.34, 1.45, 0.64, 1);
   --ease-smooth: cubic-bezier(0.25, 0.8, 0.25, 1);
+
+  --success: #30d158;
+  --switch-on: #30b350;
+  --switch-off: rgb(142 142 147 / 0.6);
+  --light-close: #ff5f57;
+  --light-idle: rgb(142 142 147 / 0.55);
+}
+
+:root[data-platform="mac"] {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --radius-window: 18px;
+}
+
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-window: rgb(31 32 40 / 0.86);
+  --border-window: rgb(255 255 255 / 0.18);
+  --bg-well: rgb(0 0 0 / 0.26);
+  --bg-card: rgb(255 255 255 / 0.075);
+  --bg-card-hover: rgb(255 255 255 / 0.12);
+  --bg-control: rgb(255 255 255 / 0.1);
+  --bg-control-hover: rgb(255 255 255 / 0.16);
+  --bg-selected: rgb(255 255 255 / 0.2);
+  --bg-sheet: #2b2c36;
+  --bg-dim: rgb(0 0 0 / 0.5);
+  --line: rgb(255 255 255 / 0.1);
+  --line-dashed: rgb(255 255 255 / 0.42);
+  --text-primary: rgb(255 255 255 / 0.96);
+  --text-secondary: rgb(255 255 255 / 0.72);
+  --accent-fill: #0a6fe0;
+  --accent-fill-hover: #1a7df0;
+  --accent-soft: rgb(10 132 255 / 0.24);
+  --accent-text: #6cb8ff;
+  --danger: #ff6961;
+  --tile-tint-from: 34%;
+  --tile-tint-to: 10%;
+  --tile-border: 38%;
+  --shadow-sheet: 0 18px 50px rgb(0 0 0 / 0.5);
+  --shadow-selected: 0 1px 3px rgb(0 0 0 / 0.25);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-window: rgb(245 245 248 / 0.96);
+  --border-window: rgb(255 255 255 / 0.7);
+  --bg-well: rgb(0 0 0 / 0.05);
+  --bg-card: rgb(255 255 255 / 0.82);
+  --bg-card-hover: #ffffff;
+  --bg-control: rgb(0 0 0 / 0.06);
+  --bg-control-hover: rgb(0 0 0 / 0.1);
+  --bg-selected: #ffffff;
+  --bg-sheet: #ffffff;
+  --bg-dim: rgb(0 0 0 / 0.28);
+  --line: rgb(0 0 0 / 0.09);
+  --line-dashed: rgb(0 0 0 / 0.38);
+  --text-primary: #1d1d1f;
+  --text-secondary: rgb(60 60 67 / 0.82);
+  --accent-fill: #0068e0;
+  --accent-fill-hover: #005bc4;
+  --accent-soft: rgb(0 122 255 / 0.12);
+  --accent-text: #0060d0;
+  --success: #1f8a3b;
+  --danger: #d70015;
+  --tile-tint-from: 26%;
+  --tile-tint-to: 8%;
+  --tile-border: 34%;
+  --shadow-sheet: 0 18px 50px rgb(0 0 0 / 0.24);
+  --shadow-selected: 0 1px 3px rgb(0 0 0 / 0.16);
 }
 
 *,
@@ -64,42 +96,47 @@ body {
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 13px;
-  line-height: 1.4;
-  letter-spacing: -0.012em;
+  line-height: 1.35;
   -webkit-font-smoothing: antialiased;
   user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
 }
 
 button {
-  font-family: inherit;
-  color: inherit;
   background: none;
   border: none;
-  cursor: pointer;
+  cursor: default;
+}
+
+svg {
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+:focus {
   outline: none;
 }
 
-kbd {
-  display: inline-block;
-  padding: 1px 5px;
-  font-family: var(--font-sans);
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.075);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  border-radius: 5px;
-  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.25);
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
 }
 
 .hidden {
   display: none !important;
 }
 
-/* Ultra-clean minimal scrollbar */
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -107,10 +144,6 @@ kbd {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--bg-control-hover);
   border-radius: 999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.26);
 }

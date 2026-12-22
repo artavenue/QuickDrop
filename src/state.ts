@@ -1,4 +1,5 @@
 import { applyStaticTexts, setLang } from "./i18n";
+import { setAppearance } from "./theme";
 import { AppConfig, InspectedFileItem, ShelfEntry, TileMode } from "./types";
 
 type Listener = () => void;
@@ -7,7 +8,7 @@ class QuickDropStore {
   config: AppConfig | null = null;
   effectiveHotkey = "Alt+Space";
   pinned = false;
-  activeView: "main" | "settings" = "main";
+  activeView: "main" | "settings" | "intro" = "main";
   shelf: ShelfEntry[] = [];
 
   private listeners = new Set<Listener>();
@@ -22,6 +23,7 @@ class QuickDropStore {
     if (setLang(this.config?.settings.language)) {
       applyStaticTexts();
     }
+    setAppearance(this.config?.settings.appearance);
     for (const fn of this.listeners) {
       fn();
     }

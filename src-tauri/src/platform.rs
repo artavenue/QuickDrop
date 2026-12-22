@@ -21,6 +21,9 @@ mod imp {
     pub fn apply_glass_effects(window: &WebviewWindow) {
         win_window::apply_win11_glass_effects(window);
     }
+    pub fn apply_window_theme(window: &WebviewWindow, dark: bool) {
+        win_window::apply_window_theme(window, dark);
+    }
     pub fn install_drop_target(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
         win_ole::install_window_drop_target(app, window)
     }
@@ -69,6 +72,8 @@ mod imp {
     pub fn apply_glass_effects(window: &WebviewWindow) {
         mac_window::apply_glass_effects(window);
     }
+    /// The vibrancy view follows the window appearance by itself.
+    pub fn apply_window_theme(_window: &WebviewWindow, _dark: bool) {}
     pub fn install_drop_target(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
         mac_dnd::install(app, window)
     }
@@ -134,4 +139,54 @@ pub fn open_in_file_manager(path: &std::path::Path) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|e| crate::tr!(format!("Could not open Finder: {e}"), format!("Finder konnte nicht geöffnet werden: {e}")))
+}
+
+/// Folder of the front Finder window, or the Desktop when no window is open.
+/// macOS asks once whether QuickDrop may control Finder.
+#[cfg(target_os = "macos")]
+pub fn front_file_manager_folder() -> Result<std::path::PathBuf, String> {
+    const SCRIPT: &str = r#"tell application "Finder"
+        if (count of Finder windows) > 0 then
+            return POSIX path of (target of front Finder window as alias)
+        else
+            return POSIX path of (desktop as alias)
+        end if
+    end tell"#;
+    let out = std::process::Command::new("/usr/bin/osascript")
+        .args(["-e", SCRIPT])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        // -1743: the user has not allowed (or has denied) controlling Finder
+        return Err(if err.contains("-1743") {
+            crate::tr!(
+                "Allow QuickDrop to control Finder: System Settings → Privacy & Security → Automation.",
+                "Erlaube QuickDrop, den Finder zu steuern: Systemeinstellungen → Datenschutz & Sicherheit → Automation."
+            )
+        } else {
+            crate::tr!(
+                "The front Finder window does not show a folder.",
+                "Das vorderste Finder-Fenster zeigt keinen Ordner."
+            )
+        }
+        .to_string());
+    }
+    let raw = String::from_utf8_lossy(&out.stdout);
+    let path = std::path::PathBuf::from(raw.trim_end_matches('\n'));
+    if path.is_dir() {
+        Ok(path)
+    } else {
+        Err(crate::tr!(
+            "The front Finder window does not show a folder.",
+            "Das vorderste Finder-Fenster zeigt keinen Ordner."
+        )
+        .to_string())
+    }
+}
+
+/// Explorer pastes cut files as a move, so Windows needs no replacement for it.
+#[cfg(target_os = "windows")]
+pub fn front_file_manager_folder() -> Result<std::path::PathBuf, String> {
+    Err(crate::tr!("Only available on macOS.", "Nur unter macOS verfügbar.").to_string())
 }

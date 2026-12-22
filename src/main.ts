@@ -1,5 +1,6 @@
+import "@fontsource-variable/inter/wght.css";
 import "./styles/tokens.css";
-import { isMac, isAppBundle } from "./platform";
+import { formatHotkey, isAppBundle, isMac } from "./platform";
 import { applyStaticTexts, t } from "./i18n";
 import "./styles/layout.css";
 import "./styles/settings.css";
@@ -8,17 +9,14 @@ import "./styles/animations.css";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { settingsView } from "./components/settings";
-import { copyShelfToClipboard, initShelfComponent } from "./components/shelf";
+import { renderIntro } from "./components/intro";
+import { copyShelfToClipboard, cutShelf, initShelfComponent } from "./components/shelf";
 import {
   addAppFilesToAppsMode,
   addFoldersToActiveMode,
-  hideFolderImportPrompt,
-  hideNewFolderDropPrompt,
-  hideSaveTempPrompt,
+  closeOpenSheet,
   initTileGridComponent,
-  isFolderImportPromptOpen,
-  isNewFolderDropPromptOpen,
-  isSaveTempPromptOpen,
+  isSheetOpen,
   openNewFolderDropPrompt,
   pulseTileSuccess,
   showSingleFolderImportPrompt,
@@ -27,7 +25,10 @@ import {
 } from "./components/tile-grid";
 import { toast } from "./components/toast";
 import { ICONS } from "./icons";
+import { DROP_SMALL } from "./logo";
+import { saveConfig } from "./save-config";
 import { store } from "./state";
+import { nextTip, refreshTip, setDragTip } from "./tips";
 import {
   AppConfig,
   BootstrapPayload,
@@ -35,50 +36,47 @@ import {
   DropExecutionResult,
   InspectedFileItem,
   OleDragEventPayload,
-  TileAction,
+  TileConfig,
   UndoExecutionResult,
 } from "./types";
 
-let activeHoverTileId: string | null = null;
-let activeHoverSide: TileAction | null = null;
-let activeHoverShelf = false;
-let activeHoverImport = false;
+/** What the drag is over right now, so repeated "over" events cause no DOM writes. */
+let hoverKey = "";
 let hoverModeId: string | null = null;
 let hoverModeTimer: number | null = null;
 
 const MODE_SPRING_LOAD_MS = 240;
 
 async function bootstrap(): Promise<void> {
-  const pinBtn = document.getElementById("btn-pin")!;
-  const settingsBtn = document.getElementById("btn-settings")!;
-  const closeBtn = document.getElementById("btn-close")!;
-
-  pinBtn.innerHTML = ICONS.pin;
-  settingsBtn.innerHTML = ICONS.settings;
-  closeBtn.innerHTML = ICONS.close;
+  document.documentElement.dataset.platform = isMac ? "mac" : "windows";
+  document.getElementById("brand-logo")!.innerHTML = DROP_SMALL;
+  document.getElementById("btn-pin")!.innerHTML = ICONS.pin;
+  document.getElementById("btn-settings")!.innerHTML = ICONS.settings;
+  document.getElementById("btn-close")!.innerHTML = ICONS.close;
 
   applyStaticTexts();
   toast.init();
-  initShelfComponent();
-  initTileGridComponent(() => {
-    if (!store.pinned) {
-      void hideWindowSmoothly(false);
-    }
+  initShelfComponent({
+    onPaste: () => void pasteFromClipboardIntoShelf(),
+    onFilesMoved: handleSuccessfulDrop,
   });
-  settingsView.init(() => toggleSettingsView(false));
+  initTileGridComponent(() => void hideWindowSmoothly(false));
+  settingsView.init({
+    onPageChange: syncHeaderControls,
+    onShowIntro: () => showView("intro"),
+  });
 
-  pinBtn.addEventListener("click", async () => {
-    const next = !store.pinned;
-    store.pinned = await invoke<boolean>("set_pinned", { pinned: next });
+  document.getElementById("btn-pin")!.addEventListener("click", async () => {
+    store.pinned = await invoke<boolean>("set_pinned", { pinned: !store.pinned });
     syncHeaderControls();
   });
+  document.getElementById("btn-settings")!.addEventListener("click", () => void openSettings());
+  document.getElementById("btn-done")!.addEventListener("click", () => showView("main"));
+  document.getElementById("btn-close")!.addEventListener("click", () => void hideWindowSmoothly(true));
 
-  settingsBtn.addEventListener("click", () => {
-    toggleSettingsView(store.activeView !== "settings");
-  });
-
-  closeBtn.addEventListener("click", () => {
-    void hideWindowSmoothly(true);
+  store.subscribe(() => {
+    syncHeaderControls();
+    refreshTip();
   });
 
   bindKeyboardShortcuts();
@@ -89,33 +87,57 @@ async function bootstrap(): Promise<void> {
   store.config = initial.config;
   store.effectiveHotkey = initial.effectiveHotkey;
   store.pinned = initial.pinned;
-  syncHeaderControls();
   store.notify();
+  if (!initial.config.settings.introSeen) showView("intro");
   playWindowEnterAnimation();
 }
 
 function syncHeaderControls(): void {
+  const inSettings = store.activeView === "settings";
   const pinBtn = document.getElementById("btn-pin")!;
-  const settingsBtn = document.getElementById("btn-settings")!;
-  const hotkeyBadge = document.getElementById("hotkey-badge")!;
-
   pinBtn.classList.toggle("is-active", store.pinned);
-  settingsBtn.classList.toggle("is-active", store.activeView === "settings");
-  hotkeyBadge.textContent = store.effectiveHotkey.replace(/\+/g, " + ");
+  pinBtn.setAttribute("aria-pressed", String(store.pinned));
+  pinBtn.classList.toggle("hidden", inSettings);
+  document.getElementById("btn-settings")!.classList.toggle("hidden", inSettings);
+  document
+    .getElementById("btn-done")!
+    .classList.toggle("hidden", !inSettings || settingsView.isEditingTile());
+  document.getElementById("brand-logo")!.classList.toggle("hidden", inSettings);
+  document.getElementById("brand-title")!.textContent = inSettings ? t("Settings", "Einstellungen") : "QuickDrop";
+  document.getElementById("hotkey-badge")!.textContent = formatHotkey(store.effectiveHotkey);
 }
 
-function toggleSettingsView(showSettings: boolean): void {
-  store.activeView = showSettings ? "settings" : "main";
-  const mainView = document.getElementById("view-main")!;
-  const settingsEl = document.getElementById("view-settings")!;
-
-  mainView.classList.toggle("hidden", showSettings);
-  settingsEl.classList.toggle("hidden", !showSettings);
-  syncHeaderControls();
-
-  if (showSettings) {
-    settingsView.open("tiles");
+function showView(view: typeof store.activeView): void {
+  closeOpenSheet();
+  store.activeView = view;
+  for (const name of ["main", "settings", "intro"] as const) {
+    document.getElementById(`view-${name}`)!.classList.toggle("hidden", name !== view);
   }
+  if (view === "settings") settingsView.open();
+  if (view === "intro") renderIntroView();
+  syncHeaderControls();
+  refreshTip();
+}
+
+function renderIntroView(): void {
+  renderIntro(
+    () => void leaveIntro("main"),
+    () => void leaveIntro("settings")
+  );
+}
+
+/** The introduction shows until the user has left it once. */
+async function leaveIntro(next: "main" | "settings"): Promise<void> {
+  showView(next);
+  if (!store.config || store.config.settings.introSeen) return;
+  const config = structuredClone(store.config);
+  config.settings.introSeen = true;
+  await saveConfig(config);
+}
+
+async function openSettings(): Promise<void> {
+  if (store.activeView === "intro") await leaveIntro("settings");
+  else showView("settings");
 }
 
 function playWindowEnterAnimation(): void {
@@ -139,11 +161,12 @@ async function bindBackendEvents(): Promise<void> {
   await listen("quickdrop://window-shown", () => {
     toast.hide();
     clearAllDragHighlights();
+    nextTip();
     playWindowEnterAnimation();
   });
 
   await listen("quickdrop://open-settings", () => {
-    toggleSettingsView(true);
+    void openSettings();
   });
 
   await listen<AppConfig>("quickdrop://config-updated", (ev) => {
@@ -191,143 +214,81 @@ function scheduleModeHoverSpringLoad(modeId: string): void {
   }, MODE_SPRING_LOAD_MS);
 }
 
-function clearAllDragHighlights(): void {
-  clearModeHoverSpringLoad();
-  activeHoverTileId = null;
-  activeHoverSide = null;
-  activeHoverShelf = false;
-  activeHoverImport = false;
-
-  document.getElementById("shelf-well")?.classList.remove("is-drag-over");
-  document
-    .querySelectorAll<HTMLElement>(
-      "[data-drop-zone='import-folders'].is-drag-over, [data-drop-zone='import-apps'].is-drag-over"
-    )
-    .forEach((el) => el.classList.remove("is-drag-over"));
-  document
-    .querySelectorAll<HTMLElement>(".sorter-tile.is-drop-target, .sorter-tile.is-split-active")
-    .forEach((el) => {
-      el.classList.remove("is-drop-target", "is-split-active");
-      el.querySelectorAll<HTMLElement>(".tile-split-half.is-side-active").forEach(
-        (h) => h.classList.remove("is-side-active")
-      );
-    });
-}
-
-function setTileDragVisualState(
-  tileId: string | null,
-  splitSide: TileAction | null,
-  shelfActive: boolean,
-  importActive: boolean
-): void {
-  if (shelfActive !== activeHoverShelf) {
-    activeHoverShelf = shelfActive;
-    document
-      .getElementById("shelf-well")
-      ?.classList.toggle("is-drag-over", shelfActive);
-  }
-
-  if (importActive !== activeHoverImport) {
-    activeHoverImport = importActive;
-    document
-      .querySelectorAll<HTMLElement>(
-        "[data-drop-zone='import-folders'], [data-drop-zone='import-apps']"
-      )
-      .forEach((el) => el.classList.toggle("is-drag-over", importActive));
-  }
-
-  // If tile changed, cleanly remove highlight from previous tile
-  if (activeHoverTileId && activeHoverTileId !== tileId) {
-    const prev = document.querySelector<HTMLElement>(
-      `.sorter-tile[data-tile-id="${CSS.escape(activeHoverTileId)}"]`
-    );
-    if (prev) {
-      prev.classList.remove("is-drop-target", "is-split-active");
-      prev
-        .querySelectorAll<HTMLElement>(".tile-split-half.is-side-active")
-        .forEach((h) => h.classList.remove("is-side-active"));
-    }
-  }
-
-  if (!tileId) {
-    activeHoverTileId = null;
-    activeHoverSide = null;
-    return;
-  }
-
-  // Skip DOM writes if identical tile & side are already active
-  if (tileId === activeHoverTileId && splitSide === activeHoverSide) {
-    return;
-  }
-
-  activeHoverTileId = tileId;
-  activeHoverSide = splitSide;
-
-  const tileEl = document.querySelector<HTMLElement>(
-    `.sorter-tile[data-tile-id="${CSS.escape(tileId)}"]`
-  );
-  if (!tileEl) return;
-
-  tileEl.classList.add("is-drop-target");
-  if (splitSide) {
-    tileEl.classList.add("is-split-active");
-    tileEl
-      .querySelectorAll<HTMLElement>(".tile-split-half")
-      .forEach((half) => {
-        half.classList.toggle("is-side-active", half.dataset.splitSide === splitSide);
-      });
-  } else {
-    tileEl.classList.remove("is-split-active");
-    tileEl
-      .querySelectorAll<HTMLElement>(".tile-split-half.is-side-active")
-      .forEach((h) => h.classList.remove("is-side-active"));
-  }
-}
-
-function resolveHitTarget(
-  x: number,
-  y: number
-):
-  | { kind: "tile"; tileId: string; side: TileAction }
+type HitTarget =
+  | { kind: "tile"; tile: TileConfig }
   | { kind: "mode"; modeId: string }
   | { kind: "import" }
   | { kind: "import-apps" }
-  | { kind: "shelf" }
-  | null {
+  | { kind: "shelf" };
+
+function clearAllDragHighlights(): void {
+  clearModeHoverSpringLoad();
+  setDragHighlight(null, "none");
+}
+
+/** Highlights the drop target and says at the bottom what letting go will do. */
+function setDragHighlight(target: HitTarget | null, dragKind: OleDragEventPayload["kind"]): void {
+  const key = target ? `${target.kind}:${target.kind === "tile" ? target.tile.id : ""}:${dragKind}` : "";
+  if (key === hoverKey) return;
+  hoverKey = key;
+
+  document
+    .querySelectorAll<HTMLElement>(".is-drag-over")
+    .forEach((el) => el.classList.remove("is-drag-over"));
+
+  if (!target || target.kind === "mode") {
+    setDragTip(null);
+    return;
+  }
+
+  if (target.kind === "tile") {
+    const el = document.querySelector<HTMLElement>(`.sorter-tile[data-tile-id="${CSS.escape(target.tile.id)}"]`);
+    if (!el) return;
+    el.querySelector(".tile-drop-label")!.textContent =
+      dragKind === "text"
+        ? t("Save here", "Hier speichern")
+        : target.tile.action === "copy"
+          ? t("Copy here", "Hierher kopieren")
+          : t("Move here", "Hierher verschieben");
+    el.classList.add("is-drag-over");
+    setDragTip(dragKind === "text" ? "text" : target.tile.action);
+    return;
+  }
+
+  document
+    .querySelector<HTMLElement>(
+      target.kind === "shelf" ? "#shelf-zone" : `[data-drop-zone="${target.kind === "import" ? "import-folders" : "import-apps"}"]`
+    )
+    ?.classList.add("is-drag-over");
+  setDragTip(target.kind === "shelf" ? "shelf" : target.kind === "import" ? "new-folder" : null);
+}
+
+function resolveHitTarget(x: number, y: number): HitTarget | null {
   if (store.activeView !== "main") return null;
   const hit = document.elementFromPoint(x, y);
   if (!hit) return null;
 
-  const modePillEl = hit.closest<HTMLElement>("[data-mode-id]");
-  if (modePillEl?.dataset.modeId) {
-    return { kind: "mode", modeId: modePillEl.dataset.modeId };
+  const modeId = hit.closest<HTMLElement>("[data-mode-id]")?.dataset.modeId;
+  if (modeId) return { kind: "mode", modeId };
+
+  const tileId = hit.closest<HTMLElement>("[data-tile-id]")?.dataset.tileId;
+  if (tileId) {
+    const mode = store.getActiveMode();
+    const tile = mode?.tiles.find((x) => x.id === tileId);
+    // App tiles start something, they take no files
+    return tile && mode!.kind !== "apps" ? { kind: "tile", tile } : null;
   }
 
-  const tileEl = hit.closest<HTMLElement>("[data-tile-id]");
-  if (tileEl?.dataset.tileId) {
-    // App launcher tiles are not file-drop folders -> no Copy/Move split
-    if (tileEl.dataset.tileKind === "app") return null;
-    const rect = tileEl.getBoundingClientRect();
-    const side: TileAction = x < rect.left + rect.width / 2 ? "copy" : "move";
-    return { kind: "tile", tileId: tileEl.dataset.tileId, side };
+  switch (hit.closest<HTMLElement>("[data-drop-zone]")?.dataset.dropZone) {
+    case "import-apps":
+      return { kind: "import-apps" };
+    case "import-folders":
+      return { kind: "import" };
+    case "shelf":
+      return { kind: "shelf" };
+    default:
+      return null;
   }
-
-  const importAppsEl = hit.closest<HTMLElement>("[data-drop-zone='import-apps']");
-  if (importAppsEl) {
-    return { kind: "import-apps" };
-  }
-
-  const importEl = hit.closest<HTMLElement>("[data-drop-zone='import-folders']");
-  if (importEl) {
-    return { kind: "import" };
-  }
-
-  const shelfEl = hit.closest<HTMLElement>("[data-drop-zone='shelf']");
-  if (shelfEl) {
-    return { kind: "shelf" };
-  }
-
-  return null;
 }
 
 async function handleOleDragEvent(payload: OleDragEventPayload): Promise<void> {
@@ -336,30 +297,20 @@ async function handleOleDragEvent(payload: OleDragEventPayload): Promise<void> {
     return;
   }
 
+  // Whoever drags files in already knows what to do: show the tiles
+  if (store.activeView === "intro") void leaveIntro("main");
+
   if (payload.phase === "enter" || payload.phase === "over") {
-    const target = resolveHitTarget(payload.x, payload.y);
-    if (!target) {
-      clearModeHoverSpringLoad();
-      setTileDragVisualState(null, null, false, false);
-      return;
-    }
-
-    if (target.kind === "mode") {
-      setTileDragVisualState(null, null, false, false);
+    let target = resolveHitTarget(payload.x, payload.y);
+    if (target?.kind === "mode") {
       scheduleModeHoverSpringLoad(target.modeId);
-      return;
+    } else {
+      clearModeHoverSpringLoad();
     }
-
-    clearModeHoverSpringLoad();
-
-    if (target.kind === "tile") {
-      const splitSide = payload.kind === "files" ? target.side : null;
-      setTileDragVisualState(target.tileId, splitSide, false, false);
-    } else if (target.kind === "import" || target.kind === "import-apps") {
-      setTileDragVisualState(null, null, false, payload.kind === "files");
-    } else if (target.kind === "shelf") {
-      setTileDragVisualState(null, null, payload.fromShelfIds.length === 0, false);
-    }
+    const takesFilesOnly = target?.kind === "import" || target?.kind === "import-apps";
+    if (takesFilesOnly && payload.kind !== "files") target = null;
+    if (target?.kind === "shelf" && payload.fromShelfIds.length > 0) target = null;
+    setDragHighlight(target, payload.kind);
     return;
   }
 
@@ -425,9 +376,7 @@ async function handleOleDragEvent(payload: OleDragEventPayload): Promise<void> {
         openNewFolderDropPrompt(
           regularFiles,
           payload.fromShelfIds,
-          (res, fromShelfIds) => {
-            handleSuccessfulTileDrop(res, fromShelfIds);
-          }
+          handleSuccessfulDrop
         );
       }
       return;
@@ -436,17 +385,14 @@ async function handleOleDragEvent(payload: OleDragEventPayload): Promise<void> {
     // 1. Dropped onto a Quick-Sorter Tile
     if (target.kind === "tile") {
       try {
-        const actionOverride: TileAction | null =
-          payload.kind === "files" ? target.side : null;
-
         const res = await invoke<DropExecutionResult>("drop_onto_tile", {
-          tileId: target.tileId,
+          tileId: target.tile.id,
           files: payload.files,
           text: payload.text,
-          actionOverride,
+          actionOverride: null,
         });
 
-        handleSuccessfulTileDrop(res, payload.fromShelfIds);
+        handleSuccessfulDrop(res, payload.fromShelfIds);
       } catch (err) {
         toast.show({
           message: String(err),
@@ -475,29 +421,30 @@ async function handleOleDragEvent(payload: OleDragEventPayload): Promise<void> {
   }
 }
 
-function handleSuccessfulTileDrop(
-  res: DropExecutionResult,
-  fromShelfIds: string[]
-): void {
-  if (fromShelfIds.length > 0) {
-    store.removeShelfItemsById(fromShelfIds);
-  }
-
-  pulseTileSuccess(res.tileId);
+function handleSuccessfulDrop(res: DropExecutionResult, fromShelfIds: string[]): void {
+  store.removeShelfItemsById(fromShelfIds);
+  if (res.tileId) pulseTileSuccess(res.tileId);
 
   toast.show({
     message: res.summary,
-    canUndo: true,
-    durationMs: 3400,
-    onUndo: async () => {
-      await performUndo();
-    },
+    durationMs: 5000,
+    onUndo: performUndo,
+    switchTo: res.action === "move" ? "copy" : "move",
+    onSwitch: res.canSwitch ? () => switchDropAction(res.transactionId) : undefined,
     onExpire: () => {
-      if (!store.pinned) {
-        void hideWindowSmoothly(false);
-      }
+      if (store.activeView === "main" && !isSheetOpen()) void hideWindowSmoothly(false);
     },
   });
+}
+
+/** "Copy instead" / "Move instead": redoes the last drop with the other action. */
+async function switchDropAction(transactionId: string): Promise<void> {
+  try {
+    const res = await invoke<DropExecutionResult>("switch_last_drop_action", { transactionId });
+    handleSuccessfulDrop(res, []);
+  } catch (err) {
+    toast.show({ message: String(err), isError: true, durationMs: 4000 });
+  }
 }
 
 async function performUndo(): Promise<void> {
@@ -514,7 +461,6 @@ async function performUndo(): Promise<void> {
     }
     toast.show({
       message: res.summary,
-      canUndo: false,
       durationMs: 2200,
     });
   } catch (err) {
@@ -570,14 +516,15 @@ function bindKeyboardShortcuts(): void {
     if (ctrl && ev.key.toLowerCase() === "x") {
       if (store.shelf.length > 0) {
         ev.preventDefault();
-        void copyShelfToClipboard(true);
+        cutShelf();
       }
       return;
     }
 
     if (ctrl && ev.key.toLowerCase() === "z") {
       ev.preventDefault();
-      void performUndo();
+      if (toast.canUndo()) toast.undo();
+      else void performUndo();
       return;
     }
 
@@ -591,14 +538,9 @@ function bindKeyboardShortcuts(): void {
     if (ev.key === "Escape") {
       if (settingsView.isRecordingHotkey()) return;
       ev.preventDefault();
-      if (isNewFolderDropPromptOpen()) {
-        hideNewFolderDropPrompt();
-      } else if (isSaveTempPromptOpen()) {
-        hideSaveTempPrompt();
-      } else if (isFolderImportPromptOpen()) {
-        hideFolderImportPrompt();
-      } else if (store.activeView === "settings") {
-        toggleSettingsView(false);
+      if (closeOpenSheet()) return;
+      if (store.activeView === "settings") {
+        if (!settingsView.closeEditor()) showView("main");
       } else if (!store.pinned) {
         void hideWindowSmoothly(false);
       }

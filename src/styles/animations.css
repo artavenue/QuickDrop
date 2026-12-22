@@ -1,83 +1,68 @@
-/* Window Entrance & Exit Spring Animations */
-@keyframes windowSpringIn {
-  0% {
+@keyframes window-in {
+  from {
     opacity: 0;
-    transform: scale(0.945) translateY(7px);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: scale(0.95) translateY(7px);
   }
 }
 
-@keyframes windowSoftOut {
-  0% {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-  100% {
+@keyframes window-out {
+  to {
     opacity: 0;
     transform: scale(0.965) translateY(4px);
   }
 }
 
-.app-shell.anim-enter {
-  animation: windowSpringIn 220ms var(--ease-spring) forwards;
-}
-
-.app-shell.anim-exit {
-  animation: windowSoftOut 140ms var(--ease-smooth) forwards;
-}
-
-/* Shelf Item Pop-In */
-@keyframes itemPopIn {
-  0% {
+@keyframes item-in {
+  from {
     opacity: 0;
     transform: translateY(5px) scale(0.97);
   }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+}
+
+@keyframes status-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
 }
 
-.shelf-item {
-  animation: itemPopIn 190ms var(--ease-spring) both;
-}
-
-/* Tile Success Pulse on Drop */
-@keyframes tileDropSuccess {
+@keyframes tile-drop-success {
   0% {
     transform: scale(1.03);
-    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55);
   }
   45% {
     transform: scale(0.985);
-    box-shadow: 0 0 24px 3px rgba(52, 211, 153, 0.35);
+    box-shadow: 0 0 24px 3px color-mix(in srgb, var(--success) 45%, transparent);
   }
-  100% {
-    transform: scale(1);
-    box-shadow: none;
-  }
+}
+
+.app-shell.anim-enter {
+  animation: window-in 220ms var(--ease-spring);
+}
+
+.app-shell.anim-exit {
+  animation: window-out 140ms var(--ease-smooth) forwards;
+}
+
+.shelf-card.is-new,
+.sheet {
+  animation: item-in 190ms var(--ease-spring);
+}
+
+.status-bar.anim-in > :not(.status-progress) {
+  animation: status-in 210ms var(--ease-spring);
 }
 
 .sorter-tile.is-drop-success {
-  border-color: rgba(52, 211, 153, 0.7) !important;
-  animation: tileDropSuccess 420ms var(--ease-spring);
+  border-color: var(--success);
+  animation: tile-drop-success 420ms var(--ease-spring);
 }
 
-/* Toast Slide-Up & Slide-Down */
-@keyframes toastSlideIn {
-  0% {
-    opacity: 0;
-    transform: translateY(12px) scale(0.96);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
   }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.toast-container.anim-in {
-  animation: toastSlideIn 210ms var(--ease-spring) forwards;
 }

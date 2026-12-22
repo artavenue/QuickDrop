@@ -106,6 +106,10 @@ fn save_app_config(
 
     save_config(&app, &new_config)?;
 
+    if let Some(window) = app.get_webview_window("main") {
+        apply_appearance(&window, &new_config.settings.appearance);
+    }
+
     // Update live mouse-shake parameters immediately
     if let Ok(mut sp) = state.shake_params.lock() {
         sp.enabled = new_config.settings.shake_enabled;
@@ -139,6 +143,19 @@ fn save_app_config(
         effective_hotkey: effective,
         pinned: state.pinned.load(Ordering::Relaxed),
     })
+}
+
+/// Applies "light", "dark" or "auto" (follow the system) to the native window. The web UI
+/// resolves "auto" itself through `prefers-color-scheme`, which follows the window theme.
+fn apply_appearance(window: &tauri::WebviewWindow, appearance: &str) {
+    let theme = match appearance {
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        _ => None,
+    };
+    let _ = window.set_theme(theme);
+    let resolved = theme.or_else(|| window.theme().ok()).unwrap_or(tauri::Theme::Dark);
+    platform::apply_window_theme(window, resolved == tauri::Theme::Dark);
 }
 
 #[tauri::command]
@@ -257,6 +274,32 @@ fn drop_onto_tile(
 #[tauri::command]
 fn undo_last_drop(state: State<'_, AppState>) -> Result<UndoExecutionResult, String> {
     state.undo_manager.undo_latest()
+}
+
+/// Moves shelf files into the folder shown in the front Finder window (macOS). Finder has no
+/// "cut" for files, so this replaces it, with the same undo as a drop onto a tile.
+#[tauri::command]
+async fn move_files_to_front_folder(
+    app: AppHandle,
+    paths: Vec<String>,
+) -> Result<DropExecutionResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = platform::front_file_manager_folder()?;
+        let target = config::TileConfig::for_folder(&folder);
+        let state = app.state::<AppState>();
+        sorter::execute_tile_drop(&target, &paths, None, None, &state.undo_manager)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Turns the latest move into a copy, or the latest copy into a move.
+#[tauri::command]
+fn switch_last_drop_action(
+    state: State<'_, AppState>,
+    transaction_id: String,
+) -> Result<DropExecutionResult, String> {
+    state.undo_manager.switch_latest(&transaction_id)
 }
 
 #[tauri::command]
@@ -579,6 +622,8 @@ pub fn run() {
                 explorer_only: initial_cfg.settings.explorer_only_shake,
             }));
 
+            let appearance = initial_cfg.settings.appearance.clone();
+
             let effective_hotkey =
                 register_hotkey_with_fallback(&handle, &initial_cfg.settings.hotkey);
 
@@ -594,17 +639,22 @@ pub fn run() {
 
             if let Some(window) = app.get_webview_window("main") {
                 platform::apply_glass_effects(&window);
+                apply_appearance(&window, &appearance);
                 if let Err(err) = platform::install_drop_target(&handle, &window) {
                     eprintln!("Warning: drop target error: {err}");
                 }
 
                 // Intercept window close (Alt+F4) so QuickDrop hides back into the system tray instead of exiting
                 let win_clone = window.clone();
-                window.on_window_event(move |event| {
-                    if let WindowEvent::CloseRequested { api, .. } = event {
+                window.on_window_event(move |event| match event {
+                    WindowEvent::CloseRequested { api, .. } => {
                         api.prevent_close();
                         platform::hide_window(&win_clone);
                     }
+                    WindowEvent::ThemeChanged(theme) => {
+                        platform::apply_window_theme(&win_clone, *theme == tauri::Theme::Dark);
+                    }
+                    _ => {}
                 });
             }
 
@@ -626,6 +676,8 @@ pub fn run() {
             clipboard_read,
             drop_onto_tile,
             undo_last_drop,
+            switch_last_drop_action,
+            move_files_to_front_folder,
             launch_app_tile,
             open_tile_folder,
             import_tile_image,

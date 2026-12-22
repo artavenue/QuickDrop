@@ -21,7 +21,31 @@ pub fn extract_hwnd(window: &WebviewWindow) -> Result<HWND, String> {
     Ok(HWND(raw.0))
 }
 
-/// Configures native Windows 11 DWM rounded corners, dark frame, and Transient Desktop Acrylic
+/// Matches the native DWM frame (title-bar mode and 1px border) to the light or dark UI.
+pub fn apply_window_theme(window: &WebviewWindow, dark: bool) {
+    let Ok(hwnd) = extract_hwnd(window) else {
+        return;
+    };
+    // COLORREF is 0x00BBGGRR: dark slate RGB(45, 52, 66) or light grey RGB(198, 200, 206)
+    let border_color: u32 = if dark { 0x0042_342D } else { 0x00CE_C8C6 };
+    let dark_mode = BOOL(i32::from(dark));
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            (&dark_mode as *const BOOL).cast(),
+            size_of::<BOOL>() as u32,
+        );
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR,
+            (&border_color as *const u32).cast(),
+            size_of::<u32>() as u32,
+        );
+    }
+}
+
+/// Configures native Windows 11 DWM rounded corners and Transient Desktop Acrylic
 /// (which stays translucent even when unfocused during an active Explorer file drag).
 pub fn apply_win11_glass_effects(window: &WebviewWindow) {
     let Ok(hwnd) = extract_hwnd(window) else {
@@ -29,29 +53,12 @@ pub fn apply_win11_glass_effects(window: &WebviewWindow) {
     };
 
     unsafe {
-        let dark_mode = BOOL(1);
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_USE_IMMERSIVE_DARK_MODE,
-            (&dark_mode as *const BOOL).cast(),
-            size_of::<BOOL>() as u32,
-        );
-
         let corner_pref = DWMWCP_ROUND;
         let _ = DwmSetWindowAttribute(
             hwnd,
             DWMWA_WINDOW_CORNER_PREFERENCE,
             std::ptr::addr_of!(corner_pref).cast(),
             size_of::<i32>() as u32,
-        );
-
-        // Subtle dark slate 1px DWM border (COLORREF 0x00BBGGRR -> RGB(45, 52, 66))
-        let border_color: u32 = 0x0042_342D;
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_BORDER_COLOR,
-            (&border_color as *const u32).cast(),
-            size_of::<u32>() as u32,
         );
 
         let margins = MARGINS {

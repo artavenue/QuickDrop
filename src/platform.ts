@@ -3,6 +3,18 @@ export const isMac = /Mac/i.test(navigator.userAgent);
 
 export const pathSep = isMac ? "/" : "\\";
 
+/** "Alt+Space" as people read it: "⌥ Space" on macOS, "Alt + Space" on Windows. */
+export function formatHotkey(combo: string): string {
+  if (!isMac) return combo.replace(/\+/g, " + ");
+  const symbols: Record<string, string> = {
+    Cmd: "⌘", Super: "⌘", CmdOrCtrl: "⌘", Ctrl: "⌃", Control: "⌃", Alt: "⌥", Option: "⌥", Shift: "⇧",
+  };
+  return combo
+    .split("+")
+    .map((key) => symbols[key] ?? key)
+    .join(" ");
+}
+
 /** Joins a base directory and a child name with the native separator. */
 export function joinPath(base: string, name: string): string {
   return `${base.replace(/[\\/]+$/, "")}${pathSep}${name}`;
@@ -19,3 +31,8 @@ export function isAppBundle(path: string): boolean {
 }
 
 export const fileManagerName = isMac ? "Finder" : "Explorer";
+
+/** Shortens the macOS home folder to `~`, as Finder does. */
+export function displayPath(path: string): string {
+  return isMac ? path.replace(/^\/Users\/[^/]+(?=\/|$)/, "~") : path;
+}

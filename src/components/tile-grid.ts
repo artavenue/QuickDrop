@@ -1,14 +1,17 @@
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { isMac, joinPath, splitPath, fileManagerName } from "../platform";
+import { invoke } from "@tauri-apps/api/core";
+import { fileManagerName, isMac, joinPath, splitPath } from "../platform";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   createAppTileFromFilePath,
   createTileFromFolderPath,
 } from "../folder-suggest";
-import { getBuiltInTileIcon, ICONS } from "../icons";
+import { escapeHtml, fillTileIcon } from "../dom";
+import { ICONS } from "../icons";
+import { applyAccent } from "../palette";
+import { saveConfig, saveConfigWithUndo } from "../save-config";
 import { store } from "../state";
 import { t } from "../i18n";
-import { BootstrapPayload, DropExecutionResult, TileAction, TileConfig } from "../types";
+import { BootstrapPayload, DropExecutionResult, TileAction, TileConfig, TileMode } from "../types";
 import { toast } from "./toast";
 
 interface PendingNewFolderDrop {
@@ -47,9 +50,7 @@ export function initTileGridComponent(onAppLaunched?: () => void): void {
     }
   });
 
-  const saveTempClose = document.getElementById("save-temp-close")!;
-  saveTempClose.innerHTML = ICONS.close;
-  saveTempClose.addEventListener("click", hideSaveTempPrompt);
+  document.getElementById("save-temp-close")!.addEventListener("click", hideSaveTempPrompt);
 
   const saveTempInput = document.getElementById("save-temp-input") as HTMLInputElement;
   document
@@ -66,9 +67,7 @@ export function initTileGridComponent(onAppLaunched?: () => void): void {
   });
 
   // New-Folder-From-File-Drop prompt controls
-  const nfClose = document.getElementById("new-folder-prompt-close")!;
-  nfClose.innerHTML = ICONS.close;
-  nfClose.addEventListener("click", hideNewFolderDropPrompt);
+  document.getElementById("new-folder-prompt-close")!.addEventListener("click", hideNewFolderDropPrompt);
 
   const nfInput = document.getElementById("new-folder-name-input") as HTMLInputElement;
   document
@@ -77,23 +76,6 @@ export function initTileGridComponent(onAppLaunched?: () => void): void {
   document
     .getElementById("btn-new-folder-copy")!
     .addEventListener("click", () => void commitNewFolderDrop("copy"));
-  document
-    .getElementById("btn-new-folder-change-base")!
-    .addEventListener("click", async () => {
-      if (!pendingNewFolderDrop) return;
-      const picked = await open({
-        directory: true,
-        multiple: false,
-        title: t("Choose parent folder for the new folder", "Oberordner für neuen Ordner wählen"),
-        defaultPath: pendingNewFolderDrop.baseDir || undefined,
-      });
-      if (typeof picked === "string" && picked.trim()) {
-        pendingNewFolderDrop.baseDir = picked.replace(/[\\/]+$/, "");
-        renderNewFolderBaseSelector();
-        nfInput.focus();
-      }
-    });
-
   nfInput.addEventListener("keydown", (ev: KeyboardEvent) => {
     if (ev.key === "Enter") {
       ev.preventDefault();
@@ -104,9 +86,23 @@ export function initTileGridComponent(onAppLaunched?: () => void): void {
     }
   });
 
-  const promptClose = document.getElementById("import-prompt-close")!;
-  promptClose.innerHTML = ICONS.close;
-  promptClose.addEventListener("click", hideFolderImportPrompt);
+  document.getElementById("import-prompt-close")!.addEventListener("click", hideFolderImportPrompt);
+
+  // A click next to a sheet closes it
+  document.querySelectorAll<HTMLElement>(".sheet-layer").forEach((layer) => {
+    layer.addEventListener("pointerdown", (ev) => {
+      if (ev.target === layer) closeOpenSheet();
+    });
+  });
+  for (const [id, icon] of [
+    ["new-folder-icon", ICONS.folder],
+    ["import-icon", ICONS.folder],
+    ["save-temp-icon", ICONS.save],
+  ]) {
+    const el = document.getElementById(id)!;
+    el.innerHTML = icon;
+    applyAccent(el, "#60a5fa");
+  }
 
   document.getElementById("btn-import-single")!.addEventListener("click", () => {
     const dir = pendingSingleFolderPath;
@@ -212,43 +208,44 @@ export async function addAppFilesToAppsMode(
     return;
   }
 
-  try {
-    const payload = await invoke<BootstrapPayload>("save_app_config", {
-      newConfig: next,
-    });
-    store.config = payload.config;
-    store.notify();
-    toast.show({
-      message:
-        added === 1
-          ? t("Added 1 app launcher", "1 App-Starter hinzugefügt")
-          : t(`Added ${added} app launchers`, `${added} App-Starter hinzugefügt`),
-      durationMs: 1900,
-    });
-  } catch (err) {
-    toast.show({ message: String(err), isError: true, durationMs: 2800 });
-  }
+  if (!(await saveConfig(next))) return;
+  toast.show({
+    message:
+      added === 1
+        ? t("Added 1 app launcher", "1 App-Starter hinzugefügt")
+        : t(`Added ${added} app launchers`, `${added} App-Starter hinzugefügt`),
+    durationMs: 1900,
+  });
 }
 
 export function showSingleFolderImportPrompt(folderPath: string): void {
   pendingSingleFolderPath = folderPath;
   const leaf = folderPath.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || folderPath;
   const titleEl = document.getElementById("import-prompt-title")!;
-  titleEl.textContent = t(`Import “${leaf}”`, `»${leaf}« importieren`);
+  titleEl.textContent = t(`Add “${leaf}”`, `»${leaf}« hinzufügen`);
   const promptEl = document.getElementById("folder-import-prompt")!;
   promptEl.classList.remove("hidden");
 }
 
-export function hideFolderImportPrompt(): void {
+function hideFolderImportPrompt(): void {
   pendingSingleFolderPath = null;
   document.getElementById("folder-import-prompt")?.classList.add("hidden");
 }
 
-export function isFolderImportPromptOpen(): boolean {
-  return pendingSingleFolderPath !== null;
+/** Closes whichever sheet is open. Returns false when there was none. */
+export function closeOpenSheet(): boolean {
+  if (!isSheetOpen()) return false;
+  hideNewFolderDropPrompt();
+  hideSaveTempPrompt();
+  hideFolderImportPrompt();
+  return true;
 }
 
-export function openSaveTempPrompt(): void {
+export function isSheetOpen(): boolean {
+  return pendingNewFolderDrop !== null || saveTempPromptOpen || pendingSingleFolderPath !== null;
+}
+
+function openSaveTempPrompt(): void {
   hideFolderImportPrompt();
   saveTempPromptOpen = true;
   const el = document.getElementById("save-temp-prompt")!;
@@ -258,20 +255,12 @@ export function openSaveTempPrompt(): void {
   window.setTimeout(() => inp.focus(), 15);
 }
 
-export function hideSaveTempPrompt(): void {
+function hideSaveTempPrompt(): void {
   saveTempPromptOpen = false;
   document.getElementById("save-temp-prompt")?.classList.add("hidden");
 }
 
-export function isSaveTempPromptOpen(): boolean {
-  return saveTempPromptOpen;
-}
-
-export function isNewFolderDropPromptOpen(): boolean {
-  return pendingNewFolderDrop !== null;
-}
-
-export function hideNewFolderDropPrompt(): void {
+function hideNewFolderDropPrompt(): void {
   pendingNewFolderDrop = null;
   document.getElementById("new-folder-drop-prompt")?.classList.add("hidden");
 }
@@ -357,41 +346,50 @@ function getParentDir(fullPath: string): string {
 }
 
 function renderNewFolderBaseSelector(): void {
-  if (!pendingNewFolderDrop) return;
-  const pathEl = document.getElementById("new-folder-base-path")!;
-  const chipsEl = document.getElementById("new-folder-base-chips")!;
+  const pending = pendingNewFolderDrop;
+  if (!pending) return;
+  const chips = document.getElementById("new-folder-base-chips")!;
+  const input = document.getElementById("new-folder-name-input")!;
 
-  pathEl.textContent = pendingNewFolderDrop.baseDir
-    ? t(`in ${formatShortPath(pendingNewFolderDrop.baseDir)}`, `in ${formatShortPath(pendingNewFolderDrop.baseDir)}`)
-    : t("No target folder chosen", "Kein Zielordner gewählt");
-  pathEl.title = pendingNewFolderDrop.baseDir;
+  // A folder picked via "Other…" is not among the candidates, so it goes first
+  const isCandidate = pending.candidateBaseDirs.some((d) => d.toLowerCase() === pending.baseDir.toLowerCase());
+  const dirs = [...(isCandidate || !pending.baseDir ? [] : [pending.baseDir]), ...pending.candidateBaseDirs].slice(0, 4);
 
-  const candidates = pendingNewFolderDrop.candidateBaseDirs;
-  if (candidates.length > 1) {
-    chipsEl.innerHTML = "";
-    chipsEl.classList.remove("hidden");
-    for (const dir of candidates.slice(0, 4)) {
+  chips.replaceChildren(
+    ...dirs.map((dir) => {
       const chip = document.createElement("button");
       chip.type = "button";
-      const isActive =
-        dir.toLowerCase() === pendingNewFolderDrop.baseDir.toLowerCase();
-      chip.className = `base-dir-chip${isActive ? " is-active" : ""}`;
+      chip.className = "place-chip";
+      chip.classList.toggle("is-active", dir.toLowerCase() === pending.baseDir.toLowerCase());
       chip.textContent = splitPath(dir).pop() || dir;
       chip.title = dir;
       chip.addEventListener("click", () => {
-        if (!pendingNewFolderDrop) return;
-        pendingNewFolderDrop.baseDir = dir;
+        pending.baseDir = dir;
         renderNewFolderBaseSelector();
-        (
-          document.getElementById("new-folder-name-input") as HTMLInputElement
-        )?.focus();
+        input.focus();
       });
-      chipsEl.appendChild(chip);
+      return chip;
+    })
+  );
+
+  const other = document.createElement("button");
+  other.type = "button";
+  other.className = "place-chip";
+  other.textContent = t("Other…", "Andere…");
+  other.addEventListener("click", async () => {
+    const picked = await open({
+      directory: true,
+      multiple: false,
+      title: t("Choose where to create the new folder", "Ort für den neuen Ordner wählen"),
+      defaultPath: pending.baseDir || undefined,
+    });
+    if (typeof picked === "string" && picked.trim()) {
+      pending.baseDir = picked.replace(/[\\/]+$/, "") || picked;
+      renderNewFolderBaseSelector();
+      input.focus();
     }
-  } else {
-    chipsEl.classList.add("hidden");
-    chipsEl.innerHTML = "";
-  }
+  });
+  chips.appendChild(other);
 }
 
 async function commitNewFolderDrop(action: TileAction): Promise<void> {
@@ -414,7 +412,7 @@ async function commitNewFolderDrop(action: TileAction): Promise<void> {
 
   if (!state.baseDir) {
     toast.show({
-      message: t("Please choose a parent folder via “Change…” first.", "Bitte zuerst über „Ändern…“ einen Oberordner wählen."),
+      message: t("Please choose where to save it first.", "Bitte zuerst einen Speicherort wählen."),
       isError: true,
       durationMs: 2400,
     });
@@ -443,13 +441,8 @@ async function commitNewFolderDrop(action: TileAction): Promise<void> {
 
   hideNewFolderDropPrompt();
 
+  if (!(await saveConfig(next))) return;
   try {
-    const payload = await invoke<BootstrapPayload>("save_app_config", {
-      newConfig: next,
-    });
-    store.config = payload.config;
-    store.notify();
-
     const dropRes = await invoke<DropExecutionResult>("drop_onto_tile", {
       tileId: targetTile.id,
       files: state.files,
@@ -502,19 +495,11 @@ async function commitSaveTempAsMode(): Promise<void> {
 
   hideSaveTempPrompt();
 
-  try {
-    const payload = await invoke<BootstrapPayload>("save_app_config", {
-      newConfig: next,
-    });
-    store.config = payload.config;
-    store.notify();
-    toast.show({
-      message: t(`Saved mode “${name}”`, `Modus »${name}« gespeichert`),
-      durationMs: 2200,
-    });
-  } catch (err) {
-    toast.show({ message: String(err), isError: true, durationMs: 2800 });
-  }
+  if (!(await saveConfig(next))) return;
+  toast.show({
+    message: t(`Saved mode “${name}”`, `Modus »${name}« gespeichert`),
+    durationMs: 2200,
+  });
 }
 
 export async function addFoldersToActiveMode(
@@ -551,22 +536,14 @@ export async function addFoldersToActiveMode(
     return;
   }
 
-  try {
-    const payload = await invoke<BootstrapPayload>("save_app_config", {
-      newConfig: next,
-    });
-    store.config = payload.config;
-    store.notify();
-    toast.show({
-      message:
-        added === 1
-          ? t(`Added 1 tile to “${mode.name}”`, `1 Kachel in »${mode.name}« angelegt`)
-          : t(`Loaded ${added} tiles into “${mode.name}”`, `${added} Kacheln in »${mode.name}« geladen`),
-      durationMs: 2000,
-    });
-  } catch (err) {
-    toast.show({ message: String(err), isError: true, durationMs: 2800 });
-  }
+  if (!(await saveConfig(next))) return;
+  toast.show({
+    message:
+      added === 1
+        ? t(`Added 1 tile to “${mode.name}”`, `1 Kachel in »${mode.name}« angelegt`)
+        : t(`Loaded ${added} tiles into “${mode.name}”`, `${added} Kacheln in »${mode.name}« geladen`),
+    durationMs: 2000,
+  });
 }
 
 async function clearActiveModeTiles(): Promise<void> {
@@ -578,23 +555,17 @@ async function clearActiveModeTiles(): Promise<void> {
 
   mode.tiles = [];
   hideFolderImportPrompt();
-
-  try {
-    const payload = await invoke<BootstrapPayload>("save_app_config", {
-      newConfig: next,
-    });
-    store.config = payload.config;
-    store.notify();
-    toast.show({
-      message: t(`Cleared mode “${mode.name}”`, `Modus »${mode.name}« geleert`),
-      durationMs: 1800,
-    });
-  } catch (err) {
-    toast.show({ message: String(err), isError: true, durationMs: 2600 });
-  }
+  await saveConfigWithUndo(
+    next,
+    t(`Removed all tiles from “${mode.name}”`, `Alle Kacheln aus »${mode.name}« entfernt`)
+  );
 }
 
-export function renderModeBar(): void {
+function isTempMode(mode: TileMode): boolean {
+  return mode.kind !== "apps" && (mode.id === "mode-temp" || mode.name.toLowerCase() === "temp");
+}
+
+function renderModeBar(): void {
   const cfg = store.config;
   const pillsEl = document.getElementById("mode-pills")!;
   const saveTempBtn = document.getElementById("btn-mode-save-temp")!;
@@ -618,10 +589,10 @@ export function renderModeBar(): void {
   folderModes.forEach((mode, idx) => {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = `mode-pill${mode.id === activeMode?.id ? " is-active" : ""}`;
+    btn.className = `segment mode-pill${mode.id === activeMode?.id ? " is-active" : ""}`;
     btn.dataset.modeId = mode.id;
     btn.title = t(`Mode “${mode.name}” (key ${idx + 1})`, `Modus »${mode.name}« (Taste ${idx + 1})`);
-    btn.innerHTML = `<span class="mode-pill-num">${idx + 1}</span><span>${escapeHtml(mode.name)}</span>`;
+    btn.innerHTML = `<span>${escapeHtml(mode.name)}</span><span class="mode-pill-num">${idx + 1}</span>`;
     btn.addEventListener("click", () => void switchModeById(mode.id));
     pillsEl.appendChild(btn);
   });
@@ -635,26 +606,22 @@ export function renderModeBar(): void {
     delete appsBtn.dataset.modeId;
   }
 
-  const isTempMode =
-    Boolean(activeMode) &&
-    activeMode!.kind !== "apps" &&
-    (activeMode!.id === "mode-temp" ||
-      activeMode!.name.toLowerCase() === "temp");
+  const isTemp = activeMode !== null && isTempMode(activeMode);
 
   saveTempBtn.classList.toggle(
     "hidden",
-    !(isTempMode && activeMode!.tiles.length > 0)
+    !(isTemp && activeMode!.tiles.length > 0)
   );
 
   const showClear =
     Boolean(activeMode) &&
     activeMode!.kind !== "apps" &&
     activeMode!.tiles.length > 0 &&
-    (isTempMode || activeMode!.tiles.length > 8);
+    (isTemp || activeMode!.tiles.length > 8);
   clearBtn.classList.toggle("hidden", !showClear);
 }
 
-export function renderTileGrid(): void {
+function renderTileGrid(): void {
   const grid = document.getElementById("tile-grid")!;
   const cfg = store.config;
   const activeMode = store.getActiveMode();
@@ -668,8 +635,8 @@ export function renderTileGrid(): void {
   const isAppsMode = activeMode.kind === "apps";
   const isCompact = tiles.length > 8;
 
-  // In compact mode (> 8 tiles), use at least 3 columns so 16-24 items fit cleanly without scrolling
   const baseCols = Math.min(4, Math.max(2, cfg.settings.gridColumns || 3));
+  // Tiles per row from the settings; compact rows need at least three
   const effectiveCols = isCompact ? Math.max(3, baseCols) : baseCols;
 
   grid.classList.toggle("is-compact", isCompact);
@@ -682,42 +649,41 @@ export function renderTileGrid(): void {
 
   // Empty Mode State
   if (tiles.length === 0) {
-    const dropEmpty = document.createElement("div");
-    dropEmpty.className = "import-empty-zone";
-    if (isAppsMode) {
-      dropEmpty.dataset.dropZone = "import-apps";
-      dropEmpty.innerHTML = `
-        <div class="import-empty-icon">${ICONS.rocket}</div>
-        <div class="import-empty-title">${t("Drag apps, HTML files or scripts here", "Apps, HTML oder Skripte hierher ziehen")}</div>
-        <div class="import-empty-sub">${isMac ? ".app, .html, .sh, .command" : ".exe, .html, .bat, .lnk"} – ${t("one click launches the file", "ein Klick startet die Datei direkt")}</div>
-      `;
-      dropEmpty.addEventListener("click", () => void openFilePickerToImportApps());
-    } else {
-      dropEmpty.dataset.dropZone = "import-folders";
-      dropEmpty.innerHTML = `
-        <div class="import-empty-icon">${ICONS.folder}</div>
-        <div class="import-empty-title">${t("Drag folders here", "Ordner hierher ziehen")}</div>
-        <div class="import-empty-sub">${t("A single folder (with subfolder option) or several folders at once", "Einzelner Ordner (inkl. Unterordner-Wahl) oder mehrere Ordner gleichzeitig")}</div>
-      `;
-      dropEmpty.addEventListener("click", () => void openFolderPickerToImport());
-    }
-    grid.appendChild(dropEmpty);
+    const empty = document.createElement("button");
+    empty.type = "button";
+    empty.className = "import-empty-zone";
+    empty.dataset.dropZone = isAppsMode ? "import-apps" : "import-folders";
+    empty.innerHTML = isAppsMode
+      ? `<span class="glossy-icon glossy-icon--lg">${ICONS.rocket}</span>
+        <span class="import-empty-title">${t("Drop apps, HTML files or scripts here", "Apps, HTML-Dateien oder Skripte hier ablegen")}</span>
+        <span class="import-empty-sub">${t("One click starts them later. Or click here to choose.", "Später startet sie ein Klick. Oder hier klicken und auswählen.")}</span>`
+      : `<span class="glossy-icon glossy-icon--lg">${ICONS.folder}</span>
+        <span class="import-empty-title">${t("Drop folders here", "Ordner hier ablegen")}</span>
+        <span class="import-empty-sub">${
+          isTempMode(activeMode)
+            ? t("Temp is for quick jobs. Files you drop here get a new folder.", "Temp ist für schnelle Aufgaben. Dateien bekommen hier einen neuen Ordner.")
+            : t("They become tiles. Files you drop here get a new folder.", "Sie werden zu Kacheln. Dateien bekommen hier einen neuen Ordner.")
+        }</span>`;
+    applyAccent(empty.querySelector<HTMLElement>(".glossy-icon")!, isAppsMode ? "#a78bfa" : "#60a5fa");
+    empty.addEventListener("click", () =>
+      void (isAppsMode ? openFilePickerToImportApps() : openFolderPickerToImport())
+    );
+    grid.appendChild(empty);
     return;
   }
 
   for (const tile of tiles) {
-    grid.appendChild(createTileNode(tile, isCompact, isAppsMode));
+    grid.appendChild(createTileNode(tile, isAppsMode));
   }
 
-  // Subtle "+" Drop Tile at the end of the grid
   const addDropTile = document.createElement("button");
   addDropTile.type = "button";
   addDropTile.className = "sorter-tile-add";
   addDropTile.dataset.dropZone = isAppsMode ? "import-apps" : "import-folders";
   addDropTile.title = isAppsMode
     ? t("Drag an app, HTML file or script here, or click", "App, HTML oder Skript hierher ziehen oder klicken")
-    : t("Drag a folder or file here (or click)", "Ordner oder Datei hierher ziehen (oder klicken)");
-  addDropTile.innerHTML = `<span class="tile-add-icon">${ICONS.plus}</span>`;
+    : t("Drop folders to add tiles, drop files to create a folder for them, or click", "Ordner ablegen für neue Kacheln, Dateien ablegen für einen neuen Ordner, oder klicken");
+  addDropTile.innerHTML = `${ICONS.plus}<span>${isAppsMode ? t("Add app", "App hinzufügen") : t("Add folder", "Ordner hinzufügen")}</span>`;
   addDropTile.addEventListener("click", () =>
     void (isAppsMode ? openFilePickerToImportApps() : openFolderPickerToImport())
   );
@@ -752,14 +718,13 @@ async function openFolderPickerToImport(): Promise<void> {
 
 function createTileNode(
   tile: TileConfig,
-  isCompact: boolean,
   isAppsMode: boolean
 ): HTMLElement {
   const card = document.createElement("div");
   card.className = isAppsMode ? "sorter-tile sorter-tile--app" : "sorter-tile";
   card.dataset.tileId = tile.id;
   card.dataset.tileKind = isAppsMode ? "app" : "folder";
-  card.style.setProperty("--tile-accent", tile.accent || "#60a5fa");
+  applyAccent(card, tile.accent || "#60a5fa");
 
   if (isAppsMode) {
     card.title = `${tile.name}\n${tile.targetPath}\n${t(`Click launches · right-click shows the file in ${fileManagerName}`, `Klick startet · Rechtsklick zeigt Datei im ${fileManagerName}`)}`;
@@ -774,59 +739,39 @@ function createTileNode(
     card.title = `${tile.name}\n${tile.targetPath}\n${metaHints}\n${t("(right-click opens folder)", "(Rechtsklick öffnet Ordner)")}`;
   }
 
-  const iconWrap = document.createElement("div");
-  iconWrap.className = "tile-icon-wrap";
-  const builtInSvg = getBuiltInTileIcon(tile.icon);
-  if (builtInSvg) {
-    iconWrap.innerHTML = builtInSvg;
-  } else if (tile.icon && (tile.icon.includes("\\") || tile.icon.includes("/"))) {
-    const img = document.createElement("img");
-    img.src = convertFileSrc(tile.icon);
-    img.alt = tile.name;
-    img.onerror = () => {
-      iconWrap.innerHTML = isAppsMode ? ICONS.rocket : ICONS.folder;
-    };
-    iconWrap.appendChild(img);
-  } else {
-    iconWrap.innerHTML = isAppsMode ? ICONS.rocket : ICONS.folder;
-  }
+  const iconEl = document.createElement("div");
+  fillTileIcon(iconEl, tile, isAppsMode ? ICONS.rocket : ICONS.folder);
 
-  const bottom = document.createElement("div");
-  bottom.className = "tile-bottom";
+  const chip = document.createElement("span");
+  chip.className = "tile-chip";
+  if (isAppsMode) {
+    chip.textContent = t("Open", "Öffnen");
+  } else {
+    const isCopy = tile.action === "copy";
+    chip.innerHTML = `${isCopy ? ICONS.copy : ICONS.moveRight}<span>${isCopy ? t("Copy", "Kopieren") : t("Move", "Verschieben")}</span>`;
+  }
 
   const nameEl = document.createElement("div");
   nameEl.className = "tile-name";
   nameEl.textContent = tile.name;
 
+  const pathParts = splitPath(tile.targetPath);
   const folderEl = document.createElement("div");
   folderEl.className = "tile-folder";
-  folderEl.textContent = isAppsMode
-    ? tile.targetPath.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || tile.targetPath
-    : formatShortPath(tile.targetPath);
+  folderEl.textContent =
+    (isAppsMode ? pathParts.pop() : pathParts[pathParts.length - 2]) ?? tile.targetPath;
 
-  bottom.append(nameEl, folderEl);
+  const text = document.createElement("div");
+  text.className = "tile-text";
+  text.append(nameEl, folderEl);
 
   if (!isAppsMode) {
-    // Dynamic Copy / Move split overlay ONLY on folder tiles
-    const splitOverlay = document.createElement("div");
-    splitOverlay.className = "tile-split-overlay";
-    const copyLabel = isCompact ? t("Copy", "Kopie") : t("Copy", "Kopieren");
-    const moveLabel = isCompact ? t("Move", "Move") : t("Move", "Verschieben");
-    splitOverlay.innerHTML = `
-      <div class="tile-split-half tile-split-half--copy" data-split-side="copy">
-        <span class="tile-split-icon">${ICONS.copy}</span>
-        <span class="tile-split-label">${copyLabel}</span>
-      </div>
-      <div class="tile-split-divider" aria-hidden="true"></div>
-      <div class="tile-split-half tile-split-half--move" data-split-side="move">
-        <span class="tile-split-icon">${ICONS.moveRight}</span>
-        <span class="tile-split-label">${moveLabel}</span>
-      </div>
-    `;
-    card.append(iconWrap, bottom, splitOverlay);
-  } else {
-    card.append(iconWrap, bottom);
+    // Replaces the folder name while files hover over the tile
+    const dropLabel = document.createElement("div");
+    dropLabel.className = "tile-drop-label";
+    text.appendChild(dropLabel);
   }
+  card.append(iconEl, text, chip);
 
   const openTargetFolder = async (e: Event): Promise<void> => {
     e.preventDefault();
@@ -1062,24 +1007,4 @@ export function pulseTileSuccess(tileId: string): void {
   window.setTimeout(() => {
     el.classList.remove("is-drop-success");
   }, 460);
-}
-
-function formatShortPath(fullPath: string): string {
-  if (isMac) {
-    const macParts = splitPath(fullPath);
-    if (macParts.length <= 2) return fullPath;
-    return `…/${macParts.slice(-2).join("/")}`;
-  }
-  const normalized = fullPath.replace(/\//g, "\\").replace(/\\+$/, "");
-  const parts = normalized.split("\\").filter(Boolean);
-  if (parts.length <= 2) return normalized;
-  return `…\\${parts.slice(-2).join("\\")}`;
-}
-
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }

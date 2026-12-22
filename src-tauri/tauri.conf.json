@@ -16,8 +16,8 @@
       {
         "label": "main",
         "title": "QuickDrop",
-        "width": 436,
-        "height": 540,
+        "width": 520,
+        "height": 652,
         "resizable": false,
         "maximizable": false,
         "minimizable": false,
@@ -49,7 +49,8 @@
       "icons/icon.icns"
     ],
     "macOS": {
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "entitlements": "Entitlements.plist"
     }
   }
 }

@@ -65,6 +65,7 @@ enum UndoAction {
         overwritten_backup: Option<PathBuf>,
     },
     CopiedItem {
+        source_path: PathBuf,
         created_path: PathBuf,
         overwritten_backup: Option<PathBuf>,
     },
@@ -74,12 +75,41 @@ enum UndoAction {
     },
 }
 
+impl UndoAction {
+    fn source_path(&self) -> Option<&PathBuf> {
+        match self {
+            UndoAction::MovedItem { original_path, .. } => Some(original_path),
+            UndoAction::CopiedItem { source_path, .. } => Some(source_path),
+            UndoAction::CreatedSnippetFile { .. } => None,
+        }
+    }
+
+    /// The files are still where the drop left them, so it can be reverted and redone.
+    fn can_switch(&self) -> bool {
+        match self {
+            UndoAction::MovedItem {
+                original_path,
+                final_path,
+                ..
+            } => final_path.exists() && !original_path.exists(),
+            UndoAction::CopiedItem {
+                source_path,
+                created_path,
+                ..
+            } => source_path.exists() && created_path.exists(),
+            UndoAction::CreatedSnippetFile { .. } => false,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct DropTransaction {
     pub id: String,
     pub summary: String,
     actions: Vec<UndoAction>,
     created_dirs: Vec<PathBuf>,
+    /// Tile and action of a file drop, so it can be redone as copy or move afterwards.
+    file_drop: Option<(TileConfig, TileAction)>,
 }
 
 #[derive(Default)]
@@ -96,6 +126,10 @@ pub struct DropExecutionResult {
     pub summary: String,
     pub processed_count: usize,
     pub destination_dir: String,
+    /// What happened to the files (`None` for text snippets).
+    pub action: Option<TileAction>,
+    /// Whether the drop can still be switched between copy and move.
+    pub can_switch: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -124,7 +158,54 @@ impl UndoManager {
         let Some(tx) = tx_opt else {
             return Err(crate::tr!("Nothing to undo.", "Keine Aktion zum Rückgängigmachen vorhanden.").to_string());
         };
+        Self::revert(tx)
+    }
 
+    /// Redoes the latest file drop with the other action: a move becomes a copy and vice versa.
+    /// Everything is checked before the first file is touched, so a failure loses nothing.
+    pub fn switch_latest(&self, transaction_id: &str) -> Result<DropExecutionResult, String> {
+        let unavailable = || {
+            crate::tr!(
+                "This drop can no longer be changed.",
+                "Dieser Vorgang lässt sich nicht mehr ändern."
+            )
+            .to_string()
+        };
+
+        let (tx, tile, action) = {
+            let mut history = self.history.lock().map_err(|e| e.to_string())?;
+            let Some(last) = history.last().filter(|tx| tx.id == transaction_id) else {
+                return Err(unavailable());
+            };
+            let Some((tile, action)) = last.file_drop.clone() else {
+                return Err(unavailable());
+            };
+            if last.actions.is_empty() || !last.actions.iter().all(UndoAction::can_switch) {
+                return Err(unavailable());
+            }
+            let Some(tx) = history.pop() else {
+                return Err(unavailable());
+            };
+            (tx, tile, action)
+        };
+
+        let sources: Vec<String> = tx
+            .actions
+            .iter()
+            .filter_map(UndoAction::source_path)
+            .map(|p| p.to_string_lossy().to_string())
+            .collect();
+
+        Self::revert(tx)?;
+
+        let other = match action {
+            TileAction::Move => TileAction::Copy,
+            TileAction::Copy => TileAction::Move,
+        };
+        execute_tile_drop(&tile, &sources, None, Some(other), self)
+    }
+
+    fn revert(tx: DropTransaction) -> Result<UndoExecutionResult, String> {
         let mut restored_text: Option<String> = None;
         let mut restored_files: Vec<String> = Vec::new();
         let mut errors: Vec<String> = Vec::new();
@@ -155,6 +236,7 @@ impl UndoManager {
                 UndoAction::CopiedItem {
                     created_path,
                     overwritten_backup,
+                    ..
                 } => {
                     if created_path.exists() {
                         let _ = remove_path_any(&created_path);
@@ -216,7 +298,8 @@ fn cleanup_tx_backups(tx: &DropTransaction) {
 }
 
 /// Executes a drop of either file paths or a text snippet onto a configured tile.
-/// `action_override` allows a dynamic per-drop override (e.g. Left = Copy / Right = Move split).
+/// Files follow the tile's own action unless `action_override` is set (new-folder prompt,
+/// or switching between copy and move after the drop).
 pub fn execute_tile_drop(
     tile: &TileConfig,
     files: &[String],
@@ -280,6 +363,7 @@ pub fn execute_tile_drop(
                 TileAction::Copy => {
                     copy_path_any(&src, &final_dest)?;
                     actions.push(UndoAction::CopiedItem {
+                        source_path: src,
                         created_path: final_dest,
                         overwritten_backup: backup_opt,
                     });
@@ -292,20 +376,30 @@ pub fn execute_tile_drop(
             return Err(crate::tr!("No valid files to sort.", "Keine gültigen Dateien zum Sortieren gefunden.").to_string());
         }
 
+        // One file is named in the message, several are counted.
+        let single_name = match actions.as_slice() {
+            [only] if count == 1 => only
+                .source_path()
+                .and_then(|p| p.file_name())
+                .map(|n| shorten_middle(&n.to_string_lossy(), 26)),
+            _ => None,
+        };
+        let can_switch = !actions.is_empty();
+
         let summary = if crate::i18n::is_german() {
             let verb = match effective_action {
                 TileAction::Move => "verschoben",
                 TileAction::Copy => "kopiert",
             };
-            let label = if count == 1 { "1 Datei".to_string() } else { format!("{count} Dateien") };
-            format!("{label} nach »{}« {verb}", tile.name)
+            let label = single_name.unwrap_or_else(|| if count == 1 { "1 Datei".to_string() } else { format!("{count} Dateien") });
+            format!("{label} nach {} {verb}", tile.name)
         } else {
             let verb = match effective_action {
                 TileAction::Move => "Moved",
                 TileAction::Copy => "Copied",
             };
-            let label = if count == 1 { "1 file".to_string() } else { format!("{count} files") };
-            format!("{verb} {label} to “{}”", tile.name)
+            let label = single_name.unwrap_or_else(|| if count == 1 { "1 file".to_string() } else { format!("{count} files") });
+            format!("{verb} {label} to {}", tile.name)
         };
 
         undo_mgr.push(DropTransaction {
@@ -313,6 +407,7 @@ pub fn execute_tile_drop(
             summary: summary.clone(),
             actions,
             created_dirs,
+            file_drop: Some((tile.clone(), effective_action)),
         });
 
         return Ok(DropExecutionResult {
@@ -322,6 +417,8 @@ pub fn execute_tile_drop(
             summary,
             processed_count: count,
             destination_dir: dest_dir.to_string_lossy().to_string(),
+            action: Some(effective_action),
+            can_switch,
         });
     }
 
@@ -359,6 +456,7 @@ pub fn execute_tile_drop(
             summary: summary.clone(),
             actions,
             created_dirs,
+            file_drop: None,
         });
 
         return Ok(DropExecutionResult {
@@ -368,10 +466,25 @@ pub fn execute_tile_drop(
             summary,
             processed_count: 1,
             destination_dir: dest_dir.to_string_lossy().to_string(),
+            action: None,
+            can_switch: false,
         });
     }
 
     Err(crate::tr!("The drop contained neither files nor text.", "Weder Dateien noch Text im Drop enthalten.").to_string())
+}
+
+/// Shortens long file names in the middle so the start and the extension stay readable.
+fn shorten_middle(name: &str, max_chars: usize) -> String {
+    let chars: Vec<char> = name.chars().collect();
+    if chars.len() <= max_chars {
+        return name.to_string();
+    }
+    let tail = 9.min(max_chars / 2);
+    let head = max_chars - tail - 1;
+    let start: String = chars[..head].iter().collect();
+    let end: String = chars[chars.len() - tail..].iter().collect();
+    format!("{start}…{end}")
 }
 
 /// Builds `YYYY-MM-DD_HH-MM_erste-drei-vier-woerter.{md|txt}` from the text snippet.
@@ -751,7 +864,7 @@ mod tests {
         let src_file = src_dir.join("foto.png");
         fs::write(&src_file, b"png-data").unwrap();
 
-        // Tile default is Move, but user drops on Left half -> Copy override
+        // Tile default is Move, but the new-folder prompt asks for a copy
         let tile = dummy_tile(&dst_dir, TileAction::Move, false);
         let undo_mgr = UndoManager::default();
 
@@ -764,7 +877,7 @@ mod tests {
         )
         .unwrap();
 
-        assert!(res.summary.contains("kopiert"));
+        assert_eq!(res.action, Some(TileAction::Copy));
         assert!(src_file.exists(), "Original muss bei Copy-Override erhalten bleiben");
         let copied_file = dst_dir.join("foto.png");
         assert!(copied_file.exists(), "Kopie muss im Zielordner liegen");
@@ -775,5 +888,91 @@ mod tests {
         assert!(!copied_file.exists());
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn switching_a_move_to_copy_and_back_keeps_every_file() {
+        let base = std::env::temp_dir().join(format!("qd_switch_{}", Uuid::new_v4()));
+        let (src_dir, dst_dir) = (base.join("src"), base.join("dst"));
+        fs::create_dir_all(&src_dir).unwrap();
+        let src = src_dir.join("wireframes.fig");
+        fs::write(&src, b"fig").unwrap();
+        let dest = dst_dir.join("wireframes.fig");
+
+        let tile = dummy_tile(&dst_dir, TileAction::Move, false);
+        let mgr = UndoManager::default();
+        let moved =
+            execute_tile_drop(&tile, &[src.to_string_lossy().to_string()], None, None, &mgr).unwrap();
+        assert!(moved.can_switch && moved.action == Some(TileAction::Move));
+        assert!(!src.exists() && dest.exists());
+
+        let copied = mgr.switch_latest(&moved.transaction_id).unwrap();
+        assert_eq!(copied.action, Some(TileAction::Copy));
+        assert!(src.exists() && dest.exists());
+
+        let moved_again = mgr.switch_latest(&copied.transaction_id).unwrap();
+        assert!(!src.exists() && dest.exists());
+        assert!(mgr.switch_latest(&copied.transaction_id).is_err(), "only the latest drop");
+
+        // Undo still reverts everything, including the folder the drop created
+        assert_eq!(moved_again.action, Some(TileAction::Move));
+        mgr.undo_latest().unwrap();
+        assert!(src.exists() && !dst_dir.exists());
+        assert!(mgr.undo_latest().is_err(), "switching must not leave extra history");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn switching_restores_an_overwritten_file_on_undo() {
+        let base = std::env::temp_dir().join(format!("qd_switch_ow_{}", Uuid::new_v4()));
+        let (src_dir, dst_dir) = (base.join("src"), base.join("dst"));
+        fs::create_dir_all(&src_dir).unwrap();
+        fs::create_dir_all(&dst_dir).unwrap();
+        let src = src_dir.join("a.txt");
+        let dest = dst_dir.join("a.txt");
+        fs::write(&src, b"new").unwrap();
+        fs::write(&dest, b"old").unwrap();
+
+        let mut tile = dummy_tile(&dst_dir, TileAction::Move, false);
+        tile.conflict_mode = ConflictMode::Overwrite;
+        let mgr = UndoManager::default();
+        let res =
+            execute_tile_drop(&tile, &[src.to_string_lossy().to_string()], None, None, &mgr).unwrap();
+        mgr.switch_latest(&res.transaction_id).unwrap();
+        assert_eq!(fs::read(&src).unwrap(), b"new");
+        assert_eq!(fs::read(&dest).unwrap(), b"new");
+
+        mgr.undo_latest().unwrap();
+        assert_eq!(fs::read(&src).unwrap(), b"new");
+        assert_eq!(fs::read(&dest).unwrap(), b"old");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn switching_refuses_when_the_original_is_gone() {
+        let base = std::env::temp_dir().join(format!("qd_switch_gone_{}", Uuid::new_v4()));
+        let (src_dir, dst_dir) = (base.join("src"), base.join("dst"));
+        fs::create_dir_all(&src_dir).unwrap();
+        let src = src_dir.join("only.txt");
+        fs::write(&src, b"x").unwrap();
+
+        let tile = dummy_tile(&dst_dir, TileAction::Copy, false);
+        let mgr = UndoManager::default();
+        let res =
+            execute_tile_drop(&tile, &[src.to_string_lossy().to_string()], None, None, &mgr).unwrap();
+        fs::remove_file(&src).unwrap();
+
+        assert!(mgr.switch_latest(&res.transaction_id).is_err());
+        assert!(dst_dir.join("only.txt").exists(), "the last remaining copy must survive");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn long_names_are_shortened_in_the_middle() {
+        assert_eq!(shorten_middle("brief.pdf", 26), "brief.pdf");
+        let short = shorten_middle("a-very-long-file-name-for-the-client.pdf", 26);
+        assert_eq!(short.chars().count(), 26);
+        assert!(short.starts_with("a-very-long") && short.ends_with("lient.pdf"));
     }
 }

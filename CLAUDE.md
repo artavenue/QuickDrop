@@ -25,11 +25,12 @@ Quickdrop/
 │   │   ├── shelf.ts          # Obere Ablage (Dateien & Text-Snippets, Drag-Out, Copy/Cut)
 │   │   ├── tile-grid.ts      # Kachel-Grid (Ordner- & Apps-Modi, Drop-Ziel, Ordner anlegen)
 │   │   ├── settings.ts       # Einstellungs-Drawer & Hilfe
-│   │   └── toast.ts          # Toast-Benachrichtigungen + Undo-Button
+│   │   ├── toast.ts          # Leiste unten: Tipps, Meldungen, Undo, „Copy instead“
+│   │   └── intro.ts          # Einführung beim ersten Start
 │   └── styles/               # tokens.css, layout.css, settings.css, animations.css
 └── src-tauri/
     ├── Cargo.toml            # Win32-Deps stehen schon unter [target.'cfg(windows)'.dependencies]
-    ├── tauri.conf.json       # Fenster: 436x540, transparent, decorations: false, alwaysOnTop, dragDropEnabled: false
+    ├── tauri.conf.json       # Fenster: 520x652, transparent, decorations: false, alwaysOnTop, dragDropEnabled: false
     └── src/
         ├── lib.rs            # Tauri Setup, System-Tray, Global Hotkey, alle #[tauri::command]s
         ├── config.rs         # AppConfig, Modi, Kacheln, Persistenz (plattformneutral!)
@@ -59,6 +60,8 @@ Diese Commands ruft das Frontend auf – Signaturen & Rückgabetypen (`camelCase
 - `clipboard_copy_text(text: String) -> Result<(), String>`
 - `clipboard_read() -> Result<ClipboardContent, String>` (`{ kind: "files", data: string[] } | { kind: "text", data: string } | { kind: "empty" }`)
 - `drop_onto_tile(tile_id, files, text, action_override) -> Result<DropExecutionResult, String>`
+- `switch_last_drop_action(transaction_id) -> Result<DropExecutionResult, String>` („Copy instead“ / „Move instead“ nach einem Drop)
+- `move_files_to_front_folder(paths) -> Result<DropExecutionResult, String>` (nur macOS, „Move here“: Ordner des vordersten Finder-Fensters)
 - `undo_last_drop() -> Result<UndoExecutionResult, String>`
 - `launch_app_tile(tile_id: String) -> Result<(), String>`
 - `open_tile_folder(tile_id: String) -> Result<(), String>`

@@ -35,7 +35,7 @@ pub fn apply_glass_effects(window: &WebviewWindow) {
         EffectsBuilder::new()
             .effect(Effect::HudWindow)
             .state(EffectState::Active)
-            .radius(8.0)
+            .radius(18.0)
             .build(),
     );
     let w = window.clone();

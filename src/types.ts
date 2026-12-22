@@ -2,6 +2,8 @@ export type TileAction = "move" | "copy";
 export type ConflictMode = "auto_rename" | "overwrite";
 export type TextFormat = "md" | "txt";
 
+export type Appearance = "auto" | "light" | "dark";
+
 export interface TileConfig {
   id: string;
   name: string;
@@ -23,6 +25,8 @@ export interface GlobalSettings {
   gridColumns: number;
   /** UI language: "en" (default) or "de". */
   language: "en" | "de";
+  appearance: Appearance;
+  introSeen: boolean;
 }
 
 export type ModeKind = "folders" | "apps";
@@ -91,6 +95,9 @@ export interface DropExecutionResult {
   summary: string;
   processedCount: number;
   destinationDir: string;
+  /** null for text snippets */
+  action: TileAction | null;
+  canSwitch: boolean;
 }
 
 export interface UndoExecutionResult {

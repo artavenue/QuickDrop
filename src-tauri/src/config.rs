@@ -48,6 +48,27 @@ pub struct TileConfig {
     pub text_format: TextFormat,
 }
 
+impl TileConfig {
+    /// A move target for a folder that has no tile of its own.
+    pub fn for_folder(folder: &Path) -> Self {
+        let target_path = normalize_display_path(folder);
+        Self {
+            id: String::new(),
+            name: folder
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| target_path.clone()),
+            target_path,
+            icon: "folder".to_string(),
+            accent: "#60a5fa".to_string(),
+            action: TileAction::Move,
+            conflict_mode: ConflictMode::AutoRename,
+            date_subfolder: false,
+            text_format: TextFormat::Md,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GlobalSettings {
@@ -55,6 +76,13 @@ pub struct GlobalSettings {
     /// UI language: "en" (default) or "de"
     #[serde(default = "default_language")]
     pub language: String,
+    /// "auto" (follow the system, default), "light" or "dark"
+    #[serde(default = "default_appearance")]
+    pub appearance: String,
+    /// First-start introduction already shown. Configs from before the introduction existed
+    /// belong to people who know QuickDrop, so a missing value counts as seen.
+    #[serde(default = "default_intro_seen")]
+    pub intro_seen: bool,
     pub shake_enabled: bool,
     /// 1 (low) to 5 (high), default 3
     pub shake_sensitivity: u8,
@@ -68,11 +96,21 @@ fn default_language() -> String {
     "en".to_string()
 }
 
+fn default_appearance() -> String {
+    "auto".to_string()
+}
+
+fn default_intro_seen() -> bool {
+    true
+}
+
 impl Default for GlobalSettings {
     fn default() -> Self {
         Self {
             hotkey: "Alt+Space".to_string(),
             language: default_language(),
+            appearance: default_appearance(),
+            intro_seen: false,
             shake_enabled: true,
             shake_sensitivity: 3,
             explorer_only_shake: false,
@@ -225,6 +263,10 @@ impl AppConfig {
             self.settings.language = "en".to_string();
         }
 
+        if !matches!(self.settings.appearance.as_str(), "light" | "dark") {
+            self.settings.appearance = default_appearance();
+        }
+
         if self.modes.is_empty() {
             let legacy_tiles = std::mem::take(&mut self.tiles);
             let initial_tiles = if legacy_tiles.is_empty() {
@@ -361,4 +403,19 @@ fn save_config_atomic(path: &Path, cfg: &AppConfig) -> Result<(), String> {
     fs::write(&tmp, json).map_err(|e| tr!(format!("Error writing config.json.tmp: {e}"), format!("Fehler beim Schreiben von config.json.tmp: {e}")))?;
     fs::rename(&tmp, path).map_err(|e| tr!(format!("Error saving config.json: {e}"), format!("Fehler beim Speichern von config.json: {e}")))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_from_older_versions_load_with_defaults() {
+        let raw = r#"{"hotkey":"Alt+Space","shakeEnabled":true,"shakeSensitivity":3,
+            "explorerOnlyShake":false,"autostart":false,"gridColumns":3}"#;
+        let settings: GlobalSettings = serde_json::from_str(raw).unwrap();
+        assert_eq!(settings.appearance, "auto");
+        assert!(settings.intro_seen, "existing users must not get the introduction");
+        assert!(!GlobalSettings::default().intro_seen, "new installs start with it");
+    }
 }

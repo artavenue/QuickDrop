@@ -7,13 +7,25 @@
   </head>
   <body>
     <div id="app" class="app-shell">
-      <!-- Top Frameless Header -->
-      <header class="topbar" data-tauri-drag-region>
-        <div class="brand" data-tauri-drag-region>
-          <span class="brand-dot" data-tauri-drag-region></span>
-          <span class="brand-title" data-tauri-drag-region>QuickDrop</span>
-          <span id="hotkey-badge" class="hotkey-pill" data-tauri-drag-region>Alt+Space</span>
+      <!-- Frameless title bar: traffic lights, brand + hotkey, actions -->
+      <header id="topbar" class="topbar" data-tauri-drag-region>
+        <div class="traffic-lights" data-tauri-drag-region>
+          <button
+            id="btn-close"
+            class="traffic-light traffic-light--close"
+            type="button"
+            data-i18n-title="closeTitle"
+            data-i18n-aria="closeAria"
+          ></button>
+          <span class="traffic-light" aria-hidden="true" data-tauri-drag-region></span>
+          <span class="traffic-light" aria-hidden="true" data-tauri-drag-region></span>
         </div>
+        <div class="brand" data-tauri-drag-region>
+          <span id="brand-logo" class="brand-logo" aria-hidden="true" data-tauri-drag-region></span>
+          <span id="brand-title" class="brand-title" data-tauri-drag-region>QuickDrop</span>
+        </div>
+        <span id="hotkey-badge" class="hotkey-pill" data-tauri-drag-region></span>
+        <div class="topbar-spacer" data-tauri-drag-region></div>
         <div class="topbar-actions">
           <button
             id="btn-pin"
@@ -29,145 +41,141 @@
             data-i18n-title="settings"
             data-i18n-aria="settings"
           ></button>
-          <button
-            id="btn-close"
-            class="icon-btn icon-btn--close"
-            type="button"
-            data-i18n-title="closeTitle"
-            data-i18n-aria="closeAria"
-          ></button>
+          <button id="btn-done" class="btn btn--primary hidden" type="button" data-i18n="settingsDone"></button>
         </div>
       </header>
 
-      <!-- Main Two-Part Workspace (Shelf + Quick-Sorter Grid) -->
+      <!-- Main view: shelf, mode bar, tiles -->
       <main id="view-main" class="workspace-view">
-        <!-- Upper Area: Transient Shelf -->
-        <section id="shelf-zone" class="shelf-section" data-drop-zone="shelf">
-          <div id="shelf-meta-bar" class="shelf-meta-bar hidden">
-            <span id="shelf-count" class="count-badge">0</span>
-            <div id="shelf-drag-all" class="stack-drag-pill hidden" data-i18n-title="dragAllTitle">
-              <span class="stack-drag-icon"></span>
-              <span id="shelf-drag-all-label" data-i18n="dragAll"></span>
-            </div>
+        <!-- The shelf keeps its height whether empty or filled, so the tiles never move -->
+        <section id="shelf-zone" class="shelf" data-drop-zone="shelf">
+          <div id="shelf-empty" class="shelf-empty">
+            <span id="shelf-empty-icon" class="glossy-icon glossy-icon--lg"></span>
+            <span class="shelf-empty-text">
+              <span class="shelf-empty-title" data-i18n="shelfEmpty"></span>
+              <span class="shelf-empty-sub" data-i18n="shelfEmptySub"></span>
+            </span>
           </div>
 
-          <div id="shelf-well" class="shelf-well" data-drop-zone="shelf">
-            <div id="shelf-empty" class="shelf-empty" data-drop-zone="shelf">
-              <div class="shelf-empty-icon" id="shelf-empty-icon"></div>
-              <span class="shelf-empty-primary" data-i18n-html="shelfEmpty"></span>
+          <div id="shelf-filled" class="shelf-filled hidden">
+            <div class="shelf-header">
+              <span id="shelf-count" class="shelf-count"></span>
+              <div id="shelf-drag-all" class="chip-btn chip-btn--grab" data-i18n-title="dragAllTitle">
+                <span id="icon-drag-all" class="chip-icon"></span>
+                <span data-i18n="dragAll"></span>
+              </div>
+              <button id="btn-shelf-copy" type="button" class="chip-btn" data-i18n-title="copyTitle">
+                <span class="chip-icon" id="icon-copy"></span>
+                <span id="label-copy" data-i18n="copy"></span>
+              </button>
+              <button id="btn-shelf-cut" type="button" class="chip-btn" data-i18n-title="cutTitle">
+                <span class="chip-icon" id="icon-cut"></span>
+                <span id="label-cut" data-i18n="cut"></span>
+              </button>
+              <button id="btn-shelf-clear" type="button" class="chip-btn" data-i18n-title="clearTitle">
+                <span class="chip-icon" id="icon-clear"></span>
+                <span data-i18n="clear"></span>
+              </button>
             </div>
-            <div id="shelf-list" class="shelf-list hidden" data-drop-zone="shelf"></div>
-          </div>
-
-          <div id="shelf-actions" class="shelf-actions hidden">
-            <button id="btn-shelf-copy" type="button" class="action-pill" data-i18n-title="copyTitle">
-              <span class="action-icon" id="icon-copy"></span>
-              <span id="label-copy" data-i18n="copy"></span>
-            </button>
-            <button id="btn-shelf-cut" type="button" class="action-pill" data-i18n-title="cutTitle">
-              <span class="action-icon" id="icon-cut"></span>
-              <span id="label-cut" data-i18n="cut"></span>
-            </button>
-            <button id="btn-shelf-clear" type="button" class="action-pill action-pill--muted" data-i18n-title="clearTitle">
-              <span class="action-icon" id="icon-clear"></span>
-              <span data-i18n="clear"></span>
-            </button>
+            <div id="shelf-list" class="shelf-list"></div>
           </div>
         </section>
 
-        <!-- Deliberate Spatial Breathing Room / Divider -->
-        <div class="zone-divider" aria-hidden="true">
-          <span class="zone-divider-line"></span>
+        <div id="mode-bar" class="mode-bar">
+          <div id="mode-pills" class="segmented mode-pills" role="tablist"></div>
+          <div class="mode-bar-actions">
+            <button
+              id="btn-mode-save-temp"
+              type="button"
+              class="icon-btn hidden"
+              data-i18n-title="saveTempTitle"
+              data-i18n-aria="saveTempAria"
+            ></button>
+            <button
+              id="btn-mode-clear"
+              type="button"
+              class="icon-btn icon-btn--danger hidden"
+              data-i18n-title="clearModeTitle"
+              data-i18n-aria="clearModeAria"
+            ></button>
+            <button id="btn-mode-apps" type="button" class="apps-btn" data-i18n-title="appsTitle"></button>
+          </div>
         </div>
 
-        <!-- Lower Area: Mode Switcher + Quick-Sorter Tile Grid -->
-        <section class="sorter-section">
-          <div id="mode-bar" class="mode-bar">
-            <div id="mode-pills" class="mode-pills" role="tablist"></div>
-            <div class="mode-bar-actions">
-              <button
-                id="btn-mode-save-temp"
-                type="button"
-                class="mode-icon-btn mode-icon-btn--save hidden"
-                data-i18n-title="saveTempTitle"
-                data-i18n-aria="saveTempAria"
-              ></button>
-              <button
-                id="btn-mode-clear"
-                type="button"
-                class="mode-icon-btn mode-icon-btn--clear hidden"
-                data-i18n-title="clearModeTitle"
-                data-i18n-aria="clearModeAria"
-              ></button>
-              <span class="mode-bar-sep" aria-hidden="true"></span>
-              <button
-                id="btn-mode-apps"
-                type="button"
-                class="mode-pill mode-pill--apps"
-                data-i18n-title="appsTitle"
-              ></button>
-            </div>
-          </div>
-
-          <!-- Inline Save-Temp-as-Mode Bar -->
-          <div id="save-temp-prompt" class="import-prompt hidden">
-            <div class="import-prompt-header">
-              <span class="import-prompt-title" data-i18n="saveTempHeading"></span>
-              <button id="save-temp-close" type="button" class="import-prompt-close" data-i18n-aria="cancel"></button>
-            </div>
-            <div class="field-row">
-              <input id="save-temp-input" type="text" class="text-input" data-i18n-placeholder="saveTempPlaceholder" />
-              <button id="btn-save-temp-confirm" type="button" class="btn-primary-glass" data-i18n="save"></button>
-            </div>
-          </div>
-
-          <!-- Inline Folder-Import Choice Bar (when a single folder is dropped) -->
-          <div id="folder-import-prompt" class="import-prompt hidden">
-            <div class="import-prompt-header">
-              <span id="import-prompt-title" class="import-prompt-title"></span>
-              <button id="import-prompt-close" type="button" class="import-prompt-close" data-i18n-aria="cancel"></button>
-            </div>
-            <div class="import-prompt-actions">
-              <button id="btn-import-single" type="button" class="action-pill" data-i18n="importSingle"></button>
-              <button id="btn-import-subfolders" type="button" class="action-pill action-pill--accent" data-i18n="importSubfolders"></button>
-            </div>
-          </div>
-
-          <!-- Inline New-Folder-From-File-Drop Prompt -->
-          <div id="new-folder-drop-prompt" class="import-prompt hidden">
-            <div class="import-prompt-header">
-              <span id="new-folder-prompt-title" class="import-prompt-title" data-i18n="newFolderHeading"></span>
-              <button id="new-folder-prompt-close" type="button" class="import-prompt-close" data-i18n-aria="cancel"></button>
-            </div>
-            <div class="field-row">
-              <input id="new-folder-name-input" type="text" class="text-input" data-i18n-placeholder="newFolderPlaceholder" />
-              <button id="btn-new-folder-move" type="button" class="btn-primary-glass" data-i18n-title="newFolderMoveTitle" data-i18n="move"></button>
-              <button id="btn-new-folder-copy" type="button" class="btn-secondary-glass" style="height:28px;" data-i18n-title="newFolderCopyTitle" data-i18n="copy"></button>
-            </div>
-            <div class="new-folder-base-row">
-              <span id="new-folder-base-path" class="new-folder-base-path"></span>
-              <button id="btn-new-folder-change-base" type="button" class="mode-clear-btn" data-i18n="change"></button>
-            </div>
-            <div id="new-folder-base-chips" class="new-folder-base-chips hidden"></div>
-          </div>
-
-          <div id="tile-grid" class="tile-grid cols-3"></div>
-        </section>
+        <div id="tile-grid" class="tile-grid cols-3"></div>
       </main>
 
-      <!-- Full Interactive Settings View (Tiles, General, Tips) -->
+      <!-- First start -->
+      <section id="view-intro" class="intro-view hidden"></section>
+
+      <!-- Settings (tiles, tile editor, general) -->
       <section id="view-settings" class="settings-view hidden"></section>
 
-      <!-- Floating Undo / Status Toast -->
-      <div id="toast-container" class="toast-container hidden" role="status" aria-live="polite">
-        <div class="toast-card">
-          <div class="toast-body">
-            <span id="toast-icon" class="toast-icon"></span>
-            <span id="toast-message" class="toast-message"></span>
+      <!-- Fixed bottom bar: tips while idle, results with "copy instead" / undo after a drop -->
+      <footer id="status-bar" class="status-bar" role="status" aria-live="polite">
+        <span id="status-icon" class="status-icon"></span>
+        <span id="status-message" class="status-message"></span>
+        <button id="btn-status-switch" type="button" class="btn hidden"></button>
+        <button id="btn-status-undo" type="button" class="btn hidden" data-i18n="undo"></button>
+        <span id="status-progress" class="status-progress hidden" aria-hidden="true"></span>
+      </footer>
+
+      <!-- Sheets -->
+      <div id="new-folder-drop-prompt" class="sheet-layer hidden">
+        <div class="sheet" role="dialog" aria-labelledby="new-folder-prompt-title">
+          <div class="sheet-heading">
+            <span id="new-folder-icon" class="glossy-icon"></span>
+            <div class="sheet-heading-text">
+              <span id="new-folder-prompt-title" class="sheet-title"></span>
+              <span class="sheet-sub" data-i18n="newFolderSub"></span>
+            </div>
           </div>
-          <button id="btn-toast-undo" type="button" class="toast-undo-btn hidden" data-i18n="undo"></button>
-          <div class="toast-progress-track">
-            <div id="toast-progress-bar" class="toast-progress-bar"></div>
+          <input id="new-folder-name-input" type="text" class="text-input text-input--lg" data-i18n-placeholder="newFolderPlaceholder" data-i18n-aria="newFolderPlaceholder" />
+          <div class="sheet-field">
+            <span class="field-label" data-i18n="saveIn"></span>
+            <div id="new-folder-base-chips" class="place-chips"></div>
+          </div>
+          <div class="sheet-buttons">
+            <button id="new-folder-prompt-close" type="button" class="btn btn--plain" data-i18n="cancel"></button>
+            <span class="sheet-spacer"></span>
+            <button id="btn-new-folder-copy" type="button" class="btn" data-i18n="copyFiles" data-i18n-title="newFolderCopyTitle"></button>
+            <button id="btn-new-folder-move" type="button" class="btn btn--primary" data-i18n="moveFiles" data-i18n-title="newFolderMoveTitle"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="folder-import-prompt" class="sheet-layer hidden">
+        <div class="sheet" role="dialog" aria-labelledby="import-prompt-title">
+          <div class="sheet-heading">
+            <span id="import-icon" class="glossy-icon"></span>
+            <div class="sheet-heading-text">
+              <span id="import-prompt-title" class="sheet-title"></span>
+              <span class="sheet-sub" data-i18n="importSub"></span>
+            </div>
+          </div>
+          <div class="sheet-buttons">
+            <button id="import-prompt-close" type="button" class="btn btn--plain" data-i18n="cancel"></button>
+            <span class="sheet-spacer"></span>
+            <button id="btn-import-subfolders" type="button" class="btn" data-i18n="importSubfolders"></button>
+            <button id="btn-import-single" type="button" class="btn btn--primary" data-i18n="importSingle"></button>
+          </div>
+        </div>
+      </div>
+
+      <div id="save-temp-prompt" class="sheet-layer hidden">
+        <div class="sheet" role="dialog" aria-labelledby="save-temp-title">
+          <div class="sheet-heading">
+            <span id="save-temp-icon" class="glossy-icon"></span>
+            <div class="sheet-heading-text">
+              <span id="save-temp-title" class="sheet-title" data-i18n="saveTempHeading"></span>
+              <span class="sheet-sub" data-i18n="saveTempSub"></span>
+            </div>
+          </div>
+          <input id="save-temp-input" type="text" class="text-input text-input--lg" data-i18n-placeholder="saveTempPlaceholder" data-i18n-aria="saveTempPlaceholder" />
+          <div class="sheet-buttons">
+            <button id="save-temp-close" type="button" class="btn btn--plain" data-i18n="cancel"></button>
+            <span class="sheet-spacer"></span>
+            <button id="btn-save-temp-confirm" type="button" class="btn btn--primary" data-i18n="save"></button>
           </div>
         </div>
       </div>
